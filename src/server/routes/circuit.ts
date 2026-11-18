@@ -15,22 +15,22 @@ import { circuitNames } from '../../shared/circuit-names';
 export const circuit = new Hono();
 
 /** Post the day's circuit. The daily job passes `once: true`, so a subreddit gets at most one post per day. */
-async function postCircuit(subredditName: string, offsetDays: number, once: boolean): Promise<{ posted: boolean; key: CircuitKey; day: string }> {
+async function postCircuit(subredditName: string, offsetDays: number, once: boolean): Promise<{ posted: boolean; key: CircuitKey; day: string; url: string | null }> {
   const day = dayKey(new Date());
   const key = circuitOfDay(day, offsetDays);
   if (once) {
     // HSETNX is atomic: only the first caller of the day gets 1 back, so a retried job cannot post twice.
     const first = (await redis.hSetNX(`circuit-posted:${subredditName}`, day, key)) === 1;
-    if (!first) return { posted: false, key, day };
+    if (!first) return { posted: false, key, day, url: null };
   }
   const name = circuitNames[key] ?? key;
-  await reddit.submitCustomPost({
+  const post = await reddit.submitCustomPost({
     subredditName,
     title: `Circuit unlocks today: ${name}`,
     entry: 'default',
     postData: { circuit: key, name },
   });
-  return { posted: true, key, day };
+  return { posted: true, key, day, url: `https://www.reddit.com${post.permalink}` };
 }
 
 /** Daily job from devvit.json (cron). Runs in the subreddit where the app is installed. */
@@ -59,7 +59,8 @@ circuit.post('/menu/circuit-simulate', async (c) => {
 async function menuPost(c: Context, offsetDays: number): Promise<Response> {
   try {
     const r = await postCircuit(context.subredditName ?? '', offsetDays, false);
-    return c.json<UiResponse>({ showToast: { text: `Posted ${circuitNames[r.key] ?? r.key} (day ${r.day}, +${offsetDays})`, appearance: 'success' } }, 200);
+    // Opens the new post for the moderator who clicked the menu item.
+    return c.json<UiResponse>({ navigateTo: r.url ?? undefined, showToast: { text: `Posted ${circuitNames[r.key] ?? r.key} (day ${r.day}, +${offsetDays})`, appearance: 'success' } }, 200);
   } catch (error) {
     console.error('circuit post failed:', error);
     return c.json<UiResponse>({ showToast: { text: 'Could not post the circuit', appearance: 'neutral' } }, 500);
