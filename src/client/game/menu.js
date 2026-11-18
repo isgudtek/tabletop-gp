@@ -433,8 +433,11 @@ export function mountTitle(actions, drawPreview, circuits, garage) {
         drawnIndex = s.index;
       }
       q('.name').textContent = s.name;
-      // Tiles: today's track and Figure-8 are open; every other track is locked and says when its day comes round.
+      // Tiles: today's track first, then the rest in order. Open ones are playable; the others are locked.
       const u = s.unlock;
+      const order = thumbs.map((_, i) => i);
+      if (u.todayIndex >= 0) order.splice(order.indexOf(u.todayIndex), 1), order.unshift(u.todayIndex);
+      for (const i of order) grid.appendChild(thumbs[i].b);
       thumbs.forEach((t, i) => {
         const locked = !u.open[i];
         const state = i === s.index ? 'active' : 'idle';

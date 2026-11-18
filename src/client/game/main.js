@@ -471,9 +471,9 @@ const title = mountTitle(
       refreshMenus();
     },
     // Every circuit can be browsed and previewed; a locked one shows a padlock and cannot be raced.
-    prev: () => selectCircuit((activeIndex - 1 + CIRCUITS.length) % CIRCUITS.length),
-    next: () => selectCircuit((activeIndex + 1) % CIRCUITS.length),
-    pick: (i) => selectCircuit(i),
+    prev: () => ((server.picked = true), selectCircuit((activeIndex - 1 + CIRCUITS.length) % CIRCUITS.length)),
+    next: () => ((server.picked = true), selectCircuit((activeIndex + 1) % CIRCUITS.length)),
+    pick: (i) => ((server.picked = true), selectCircuit(i)),
     setRival: (k) => race.setRival(k),
     setLaps: (n) => race.setLaps(n),
     start: () => beginRace(),
@@ -506,7 +506,7 @@ const title = mountTitle(
 if (CIRCUITS.length !== CIRCUIT_KEYS.length || CIRCUITS.some((c, i) => c.key !== CIRCUIT_KEYS[i])) {
   console.error('CIRCUITS (track.js) and CIRCUIT_KEYS (shared/game.ts) are out of step: unlocks will be wrong.');
 }
-const server = { status: 'loading', profile: null, boards: new Map(), boardAt: new Map(), finishNote: [], scope: 'daily' };
+const server = { status: 'loading', profile: null, boards: new Map(), boardAt: new Map(), finishNote: [], scope: 'daily', picked: false };
 const boardId = (circuitKey, scope = server.scope) => `${scope}:${circuitKey}`;
 /** Keys of the circuits open now. Offline (no Devvit server) everything is open; before the server answers, Figure-8. */
 const openKeys = () => (server.status === 'offline' ? new Set(CIRCUITS.map((c) => c.key)) : new Set(server.profile?.open ?? ['figure8']));
@@ -631,10 +631,16 @@ async function loadBoard(force = false) {
   if (CIRCUITS[activeIndex].key === circuit && server.scope === scope) renderBoard();
 }
 
+/** Index of today's track of the day in CIRCUITS, or -1 before the server answers. */
+const todayIndex = () => CIRCUITS.findIndex((c) => c.key === server.profile?.todayCircuit);
+
 async function loadProgress() {
   try {
     server.profile = await fetchProgress();
     server.status = 'ready';
+    // Start on today's track, unless the player has already chosen one.
+    const t = todayIndex();
+    if (!server.picked && t >= 0 && t !== activeIndex) selectCircuit(t);
   } catch (err) {
     console.warn('progress: offline,', err.message);
     server.status = 'offline';
@@ -813,6 +819,7 @@ function refreshMenus() {
     rivalsEnabled: race.mode === MODE.VS,
     unlock: {
       open: CIRCUITS.map((_, i) => isOpen(i)),
+      todayIndex: todayIndex(),
       days: CIRCUITS.map((c) => (server.profile ? daysUntilFeatured(c.key, server.profile.today) : null)),
       openCount: openCount(),
       total: CIRCUITS.length,
@@ -1380,6 +1387,7 @@ renderer.setAnimationLoop(() => {
     else if (switchCooldown === 0 && state.circuitIndex >= 0 && state.circuitIndex < CIRCUITS.length) pick = state.circuitIndex;
   }
   if (pick >= 0) {
+    server.picked = true; // the player chose a track: the default (today's track) no longer applies
     switchCooldown = 0.4;
     if (pick !== activeIndex || pendingIndex >= 0) selectCircuit(pick);
   }
