@@ -320,6 +320,11 @@ export class Atmosphere {
     this.sunHalo.material.fog = false;
     this.sunHalo.material.depthTest = false;
     this.sunDisc.renderOrder = this.sunHalo.renderOrder = 999;
+    // A grass square under the circuit, on the table top. Sized and placed in setTrack().
+    this.grass = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ color: 0x4f9a3f, roughness: 0.95 }));
+    this.grass.rotation.x = -Math.PI / 2;
+    this.grass.receiveShadow = true;
+    scene.add(this.grass);
     this.sunDisc.visible = this.sunHalo.visible = false;
     this.bolt = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0xe6fbff, transparent: true, opacity: 0, fog: false, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
     this.bolt.visible = false;
@@ -404,6 +409,16 @@ export class Atmosphere {
     this.moonDisc.position.set(c.x + md.x, tableY + md.y, c.z + md.z);
     this.moonHalo.position.copy(this.moonDisc.position);
     this.sky.position.set(c.x, tableY, c.z);
+    // Grass square: just larger than the circuit, centred on it.
+    const pts = track.curve.getSpacedPoints(160);
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (const p of pts) {
+      x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x);
+      z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z);
+    }
+    const size = Math.max(x1 - x0, z1 - z0) + 0.2;
+    this.grass.position.set((x0 + x1) / 2, tableY - 0.002, (z0 + z1) / 2);
+    this.grass.scale.set(size, size, 1);
   }
 
   /**
