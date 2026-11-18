@@ -12,7 +12,7 @@ import { RaceController, MODE } from './race.js';
 import { Sparks } from './effects.js';
 import { mountResults, mountTitle, mountBoard } from './menu.js';
 import { fetchProgress, fetchBoard, postFinish } from './leaderboard.js';
-import { CIRCUIT_KEYS, daysUntilFeatured } from '../../shared/game.ts';
+import { CIRCUIT_KEYS, circuitOfDay, dayKey, daysUntilFeatured } from '../../shared/game.ts';
 import { Recorder, ReplayPlayer, mountReplayUi } from './replay.js';
 import { AI_PROFILES, AiDriver } from './ai.js';
 import { CarLocator } from './locator.js';
@@ -471,8 +471,8 @@ const title = mountTitle(
       refreshMenus();
     },
     // Every circuit can be browsed and previewed; a locked one shows a padlock and cannot be raced.
-    prev: () => ((server.picked = true), selectCircuit((activeIndex - 1 + CIRCUITS.length) % CIRCUITS.length)),
-    next: () => ((server.picked = true), selectCircuit((activeIndex + 1) % CIRCUITS.length)),
+    prev: () => stepRail(-1),
+    next: () => stepRail(1),
     pick: (i) => ((server.picked = true), selectCircuit(i)),
     setRival: (k) => race.setRival(k),
     setLaps: (n) => race.setLaps(n),
@@ -633,6 +633,29 @@ async function loadBoard(force = false) {
 
 /** Index of today's track of the day in CIRCUITS, or -1 before the server answers. */
 const todayIndex = () => CIRCUITS.findIndex((c) => c.key === server.profile?.todayCircuit);
+
+/**
+ * The rail the arrows and the chooser follow, as CIRCUITS indexes:
+ * slot 0 is the Classic Figure-8 always; then today's track (the default), tomorrow's, and the days after that in
+ * calendar order, wrapping round. So the previous slot from today is Figure-8, and the next is tomorrow's track.
+ */
+function railOrder() {
+  const today = server.profile?.today ?? dayKey(new Date());
+  const rail = [0];
+  for (let k = 0; k < 40; k++) {
+    const i = CIRCUITS.findIndex((c) => c.key === circuitOfDay(today, k));
+    if (i >= 0) rail.push(i);
+  }
+  return rail;
+}
+/** Move along the rail (-1 previous, +1 next) from the circuit on the table. */
+function stepRail(dir) {
+  const rail = railOrder();
+  const pos = rail.indexOf(activeIndex);
+  const at = pos < 0 ? 0 : pos;
+  server.picked = true;
+  selectCircuit(rail[(at + dir + rail.length) % rail.length]);
+}
 
 async function loadProgress() {
   try {
@@ -819,7 +842,7 @@ function refreshMenus() {
     rivalsEnabled: race.mode === MODE.VS,
     unlock: {
       open: CIRCUITS.map((_, i) => isOpen(i)),
-      todayIndex: todayIndex(),
+      rail: railOrder(),
       days: CIRCUITS.map((c) => (server.profile ? daysUntilFeatured(c.key, server.profile.today) : null)),
       openCount: openCount(),
       total: CIRCUITS.length,
@@ -1383,7 +1406,7 @@ renderer.setAnimationLoop(() => {
   cycleQueued = 0;
   let pick = -1;
   if (phase === 'menu' && !race.busy) {
-    if (cycled !== 0) pick = (activeIndex + cycled + CIRCUITS.length) % CIRCUITS.length;
+    if (cycled !== 0) pick = railOrder()[(Math.max(0, railOrder().indexOf(activeIndex)) + cycled + railOrder().length) % railOrder().length];
     else if (switchCooldown === 0 && state.circuitIndex >= 0 && state.circuitIndex < CIRCUITS.length) pick = state.circuitIndex;
   }
   if (pick >= 0) {
