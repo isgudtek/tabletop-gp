@@ -142,7 +142,7 @@ function sponsorTexture([name, bg, fg, accent, tag]) {
 // Reddit billboards (public/sponsors/): Snoo and the game's name. Loaded once, shared by every track.
 const BILLBOARDS = {
   square: { file: 'sponsors/reddit-square.png', w: 0.12, h: 0.12 },
-  wide: { file: 'sponsors/reddit-wide.png', w: 0.22, h: 0.11 },
+  wide: { file: 'sponsors/tabletop-wide.png', w: 0.22, h: 0.11 },
 };
 const billboardTex = {};
 function billboardTexture(kind) {
