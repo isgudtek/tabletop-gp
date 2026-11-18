@@ -500,20 +500,22 @@ const title = mountTitle(
 );
 
 // ---------------------------------------------------------------- daily unlocks and the leaderboard
-// The server (src/server/routes/api.ts) keeps each player's streak and best laps in Redis. Circuits open in
-// CIRCUITS order: the Classic Figure-8 first, then one more for every day with a finished race.
+// The server (src/server/routes/api.ts) keeps each player's unlocked circuits and best laps in Redis. The Classic
+// Figure-8 is free for everyone (day zero). After that the first finished race of each UTC day unlocks the next
+// circuit in CIRCUITS order, for good. Two boards per circuit: today's best laps, and all-time best laps.
 if (CIRCUITS.length !== CIRCUIT_KEYS.length || CIRCUITS.some((c, i) => c.key !== CIRCUIT_KEYS[i])) {
   console.error('CIRCUITS (track.js) and CIRCUIT_KEYS (shared/game.ts) are out of step: unlocks will be wrong.');
 }
-const server = { status: 'loading', profile: null, boards: new Map(), boardAt: new Map(), finishNote: [] };
+const server = { status: 'loading', profile: null, boards: new Map(), boardAt: new Map(), finishNote: [], scope: 'daily' };
+const boardId = (circuitKey, scope = server.scope) => `${scope}:${circuitKey}`;
 /** Circuits open now. Offline (no Devvit server) everything is open; until the server answers, only the first. */
 const openCount = () => (server.status === 'offline' ? CIRCUITS.length : server.profile ? server.profile.unlocked : 1);
 const isOpen = (i) => i >= 0 && i < openCount();
-const playedToday = () => !!server.profile && server.profile.progress.lastDay === server.profile.today;
+const playedToday = () => !!server.profile && server.profile.earnedToday;
 /** When locked circuit `i` opens: the next one opens with today's race (or tomorrow if you already raced today). */
 function lockText(i) {
   if (server.status === 'loading') return 'Loading your progress...';
-  if (!server.profile?.username) return 'Log in to Reddit to unlock circuits';
+  if (!server.profile?.username) return 'Log in to Reddit to save times and unlock circuits';
   const days = i - openCount() + (playedToday() ? 1 : 0);
   return days === 0 ? 'Finish a race today to unlock it' : days === 1 ? 'Unlocks tomorrow' : `Unlocks in ${days} days of racing`;
 }
@@ -549,13 +551,16 @@ function unlockMessage() {
   if (server.status === 'offline') return 'Offline: every circuit is open.';
   if (server.status === 'loading') return 'Loading your progress...';
   const p = server.profile;
-  if (!p.username) return 'Log in to Reddit to keep a streak and unlock circuits.';
-  if (p.unlocked >= p.total) return 'Every circuit is open. Keep the streak going!';
+  if (!p.username) return 'Log in to Reddit to save times and unlock circuits.';
+  if (p.unlocked >= p.total) return 'Every circuit is open.';
   const next = CIRCUITS[p.unlocked].name;
   return playedToday() ? `Come back tomorrow to unlock ${next}.` : `Finish a race today to unlock ${next}.`;
 }
 
-const board = mountBoard();
+const board = mountBoard((scope) => {
+  server.scope = scope;
+  loadBoard();
+});
 // Phones: the leaderboard sits inside the title card, under START. Wider screens: it floats on the right.
 const narrow = window.matchMedia('(max-width: 760px)');
 const dockBoard = () => board.dock(narrow.matches ? title.boardSlot : null, title.el);
@@ -567,31 +572,34 @@ function renderBoard() {
   board.render({
     status: server.status,
     username: p?.username ?? null,
-    streak: p?.streak ?? 0,
-    bestStreak: p?.progress.bestStreak ?? 0,
     unlocked: openCount(),
     total: CIRCUITS.length,
+    nextUnlock: server.status !== 'ready' || openCount() >= CIRCUITS.length ? '' : playedToday() ? 'TOMORROW' : 'TODAY',
     message: unlockMessage(),
     circuit: CIRCUITS[activeIndex].name,
-    board: server.boards.get(CIRCUITS[activeIndex].key) ?? null,
+    scope: server.scope,
+    today: p?.today ?? '',
+    board: server.boards.get(boardId(CIRCUITS[activeIndex].key)) ?? null,
   });
 }
 
 const BOARD_FRESH_MS = 30_000;
-/** Load the leaderboard of the circuit on the table (cached for a short while). */
+/** Load the board (today's or all-time) of the circuit on the table (cached for a short while). */
 async function loadBoard(force = false) {
   if (server.status !== 'ready') return;
-  const key = CIRCUITS[activeIndex].key;
-  if (!force && Date.now() - (server.boardAt.get(key) ?? 0) < BOARD_FRESH_MS) return renderBoard();
-  server.boardAt.set(key, Date.now());
+  const circuit = CIRCUITS[activeIndex].key;
+  const scope = server.scope;
+  const id = boardId(circuit, scope);
+  if (!force && Date.now() - (server.boardAt.get(id) ?? 0) < BOARD_FRESH_MS) return renderBoard();
+  server.boardAt.set(id, Date.now());
   renderBoard();
   try {
-    server.boards.set(key, await fetchBoard(key));
+    server.boards.set(id, await fetchBoard(circuit, scope));
   } catch (err) {
-    server.boardAt.delete(key);
+    server.boardAt.delete(id);
     console.warn('leaderboard:', err.message);
   }
-  if (CIRCUITS[activeIndex].key === key) renderBoard();
+  if (CIRCUITS[activeIndex].key === circuit && server.scope === scope) renderBoard();
 }
 
 async function loadProgress() {
@@ -619,14 +627,16 @@ async function submitFinish(result) {
       totalMs: Math.round(result.total * 1000),
     });
     server.profile = r.progress;
-    server.boards.set(circuit.key, r.leaderboard);
-    server.boardAt.set(circuit.key, Date.now());
-    const me = r.leaderboard.me;
+    for (const b of [r.daily, r.allTime]) {
+      server.boards.set(boardId(circuit.key, b.scope), b);
+      server.boardAt.set(boardId(circuit.key, b.scope), Date.now());
+    }
     const lines = [];
     if (result.playerBest == null) lines.push('No clean lap this time: a derail spoils the lap.');
-    else if (r.personalBest && me) lines.push(`New personal best! Leaderboard #${me.rank}`);
-    else if (me) lines.push(`Your best here: #${me.rank}`);
-    lines.push(`Streak: ${r.progress.streak} day${r.progress.streak === 1 ? '' : 's'}`);
+    else {
+      if (r.daily.me) lines.push(`${r.dailyBest ? 'New best today!' : 'Your best today:'} #${r.daily.me.rank} on today's board`);
+      if (r.allTime.me) lines.push(`${r.personalBest ? 'New personal best!' : 'Your all-time best:'} #${r.allTime.me.rank} on the all-time board`);
+    }
     if (r.unlockedCircuit) {
       const name = CIRCUITS.find((c) => c.key === r.unlockedCircuit)?.name ?? r.unlockedCircuit;
       lines.push(`NEW CIRCUIT UNLOCKED: ${name}`);

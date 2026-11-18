@@ -18,8 +18,12 @@ async function call(path, init) {
 /** @returns {Promise<import('../../shared/game').ProgressResponse>} */
 export const fetchProgress = () => call('/api/progress');
 
-/** @returns {Promise<import('../../shared/game').LeaderboardResponse>} */
-export const fetchBoard = (circuit) => call(`/api/leaderboard/${encodeURIComponent(circuit)}`);
+/**
+ * @param {string} circuit
+ * @param {'daily'|'all'} scope 'daily' resets every UTC day; 'all' is each player's best lap ever
+ * @returns {Promise<import('../../shared/game').LeaderboardResponse>}
+ */
+export const fetchBoard = (circuit, scope) => call(`/api/leaderboard/${encodeURIComponent(circuit)}?scope=${scope}`);
 
 /**
  * @param {import('../../shared/game').FinishRequest} race

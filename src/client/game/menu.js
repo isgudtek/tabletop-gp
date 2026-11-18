@@ -193,6 +193,12 @@ const STYLE = `
 #board .stat b { display: block; font: 700 16px monospace; color: #ffd400; }
 #board .stat span { font: 600 9px monospace; letter-spacing: .14em; color: #a79cc4; }
 #board .msg { font: 600 11px monospace; color: #c9bfe0; line-height: 1.45; }
+#board .tabs { display: flex; }
+#board .tabs button { flex: 1; font: 700 11px monospace; letter-spacing: .08em; padding: 7px 6px; min-height: 32px; cursor: pointer;
+  border: 1px solid rgba(255,255,255,0.12); background: rgba(20,22,34,0.8); color: #d8d0ea; margin-left: -1px; }
+#board .tabs button:first-child { border-radius: 8px 0 0 8px; margin-left: 0; }
+#board .tabs button:last-child { border-radius: 0 8px 8px 0; }
+#board .tabs button.on { background: rgba(92,46,160,0.6); border-color: #b48cff; color: #fff; }
 #board .circ { font: 700 11px monospace; letter-spacing: .1em; color: #b48cff; }
 #board .rows { display: flex; flex-direction: column; gap: 3px; }
 #board .row { display: grid; grid-template-columns: 26px 1fr auto; gap: 8px; align-items: center; padding: 5px 8px; border-radius: 6px;
@@ -486,24 +492,30 @@ const fmtLap = (ms) => {
 };
 
 /**
- * Leaderboard panel: your streak and open circuits, then the fastest laps on the circuit on the table. On wide
+ * Leaderboard panel: your open circuits and next unlock, then the fastest laps on the circuit on the table, with
+ * tabs for today's board (resets every UTC day) and the all-time board. `onScope(scope)` is called when a tab is tapped. On wide
  * screens it is a second card on the right of the title screen; on phones it sits inside the main card above START.
  */
-export function mountBoard() {
+export function mountBoard(onScope) {
   const wrap = document.createElement('div');
   wrap.id = 'board';
   wrap.style.display = 'none';
   wrap.innerHTML = `
     <div class="bhead"><h2>LEADERBOARD</h2><span class="kicker">Best laps</span></div>
     <div class="stats">
-      <div class="stat"><b class="v-streak">0</b><span>DAY STREAK</span></div>
+      <div class="stat"><b class="v-next">-</b><span>NEXT UNLOCK</span></div>
       <div class="stat"><b class="v-open">1/41</b><span>CIRCUITS</span></div>
     </div>
     <div class="msg"></div>
+    <div class="tabs"><button type="button" data-scope="daily">TODAY</button><button type="button" data-scope="all">ALL TIME</button></div>
     <div class="circ"></div>
     <div class="rows"></div>`;
   const q = (sel) => wrap.querySelector(sel);
   const rows = q('.rows');
+  for (const b of wrap.querySelectorAll('.tabs button')) {
+    b.tabIndex = -1; // keeps Space (throttle) from activating a focused button
+    b.addEventListener('click', () => onScope(b.dataset.scope));
+  }
   const row = (e, me) => {
     const el = document.createElement('div');
     el.className = me ? 'row me' : 'row';
@@ -537,20 +549,21 @@ export function mountBoard() {
       wrap.classList.toggle('card', !docked);
     },
     /**
-     * @param {{ status: 'loading'|'ready'|'offline', username: string|null, streak: number, bestStreak: number,
+     * @param {{ status: 'loading'|'ready'|'offline', username: string|null, nextUnlock: string, scope: 'daily'|'all', today: string,
      *   unlocked: number, total: number, message: string, circuit: string,
      *   board: { top: { rank: number, username: string, lapMs: number }[], me: object|null } | null }} s
      */
     render(s) {
-      q('.v-streak').textContent = String(s.streak);
+      q('.v-next').textContent = s.nextUnlock || 'DONE';
       q('.v-open').textContent = `${s.unlocked}/${s.total}`;
+      for (const b of wrap.querySelectorAll('.tabs button')) b.classList.toggle('on', b.dataset.scope === s.scope);
       q('.msg').textContent = s.message;
-      q('.circ').textContent = s.circuit.toUpperCase();
+      q('.circ').textContent = s.scope === 'daily' ? `${s.circuit.toUpperCase()} \u00b7 ${s.today || 'TODAY'}` : s.circuit.toUpperCase();
       if (s.status === 'loading') return rows.replaceChildren(note('Loading...'));
       if (s.status === 'offline') return rows.replaceChildren(note('Leaderboard offline. Times are not saved.'));
       const b = s.board;
       if (!b) return rows.replaceChildren(note('Loading...'));
-      if (!b.top.length) return rows.replaceChildren(note('No laps yet. Set the first time!'));
+      if (!b.top.length) return rows.replaceChildren(note(s.scope === 'daily' ? 'No laps today yet. Set the first time!' : 'No laps yet. Set the first time!'));
       const mine = s.username;
       const list = b.top.map((e) => row(e, e.username === mine));
       if (b.me && !b.top.some((e) => e.username === b.me.username)) {

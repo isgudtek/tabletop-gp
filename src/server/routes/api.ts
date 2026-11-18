@@ -2,16 +2,19 @@ import { Hono } from 'hono';
 import { context, redis, reddit } from '@devvit/web/server';
 import {
   CIRCUIT_KEYS,
-  NEW_PROGRESS,
+  FREE_CIRCUIT,
   applyPlay,
   checkFinish,
   dayKey,
+  earnedToday,
+  isBoardScope,
   isCircuitKey,
   isUnlocked,
-  liveStreak,
+  newProgress,
   unlockedCount,
 } from '../../shared/game';
 import type {
+  BoardScope,
   CircuitKey,
   ErrorResponse,
   FinishResponse,
@@ -24,12 +27,19 @@ import type {
 
 /**
  * Redis layout (one Redis per app installation, so every board is per subreddit):
- *   progress:{userId}  hash  lastDay, streak, bestStreak, daysPlayed
- *   lb:{circuit}       zset  member = username, score = best lap in ms (lower is better)
+ *   progress:{userId}        hash  lastDay, daysPlayed
+ *   unlocked:{userId}        hash  circuit -> UTC day it was unlocked. Permanent: nothing ever removes a field.
+ *   days:{userId}            hash  UTC day -> 1, one field per day the player finished a race (also the once-a-day claim)
+ *   lb:{circuit}             zset  member = username, score = best lap in ms (all time; lower is better)
+ *   lbd:{day}:{circuit}      zset  same, but only laps from that UTC day. Expires on its own after a few days.
  */
 const progressKey = (userId: string) => `progress:${userId}`;
-const boardKey = (circuit: CircuitKey) => `lb:${circuit}`;
+const unlockedKey = (userId: string) => `unlocked:${userId}`;
+const daysKey = (userId: string) => `days:${userId}`;
+const allBoardKey = (circuit: CircuitKey) => `lb:${circuit}`;
+const dailyBoardKey = (day: string, circuit: CircuitKey) => `lbd:${day}:${circuit}`;
 const TOP = 10;
+const DAY_KEYS_KEEP_MS = 3 * 86_400_000;
 
 export const api = new Hono();
 
@@ -38,24 +48,16 @@ function toInt(value: string | undefined): number {
   return Number.isFinite(n) && n >= 0 ? n : 0;
 }
 
-async function readProgress(userId: string): Promise<Progress> {
-  const h = await redis.hGetAll(progressKey(userId));
-  if (!h.lastDay) return { ...NEW_PROGRESS };
-  return {
-    lastDay: h.lastDay,
-    streak: toInt(h.streak),
-    bestStreak: toInt(h.bestStreak),
-    daysPlayed: toInt(h.daysPlayed),
-  };
+/** Order the player's unlocked circuits by their place in CIRCUIT_KEYS, and always include the free one. */
+function readUnlocked(fields: Record<string, string>): CircuitKey[] {
+  const open = new Set<string>([FREE_CIRCUIT, ...Object.keys(fields)]);
+  return CIRCUIT_KEYS.filter((k) => open.has(k));
 }
 
-async function writeProgress(userId: string, p: Progress): Promise<void> {
-  await redis.hSet(progressKey(userId), {
-    lastDay: p.lastDay ?? '',
-    streak: String(p.streak),
-    bestStreak: String(p.bestStreak),
-    daysPlayed: String(p.daysPlayed),
-  });
+async function readProgress(userId: string): Promise<Progress> {
+  const [h, u] = await Promise.all([redis.hGetAll(progressKey(userId)), redis.hGetAll(unlockedKey(userId))]);
+  const base = newProgress();
+  return { lastDay: h.lastDay ? h.lastDay : null, daysPlayed: toInt(h.daysPlayed), unlocked: u ? readUnlocked(u) : base.unlocked };
 }
 
 function progressResponse(username: string | null, progress: Progress, today: string): ProgressResponse {
@@ -64,14 +66,14 @@ function progressResponse(username: string | null, progress: Progress, today: st
     username,
     today,
     progress,
-    streak: liveStreak(progress, today),
     unlocked: unlockedCount(progress),
     total: CIRCUIT_KEYS.length,
+    earnedToday: earnedToday(progress, today),
   };
 }
 
-async function readBoard(circuit: CircuitKey, username: string | null): Promise<Leaderboard> {
-  const key = boardKey(circuit);
+async function readBoard(scope: BoardScope, circuit: CircuitKey, day: string, username: string | null): Promise<Leaderboard> {
+  const key = scope === 'daily' ? dailyBoardKey(day, circuit) : allBoardKey(circuit);
   const rows = await redis.zRange(key, 0, TOP - 1, { by: 'rank' });
   const top: LeaderboardEntry[] = rows.map((r, i) => ({ rank: i + 1, username: r.member, lapMs: r.score }));
   let me: LeaderboardEntry | null = null;
@@ -79,10 +81,18 @@ async function readBoard(circuit: CircuitKey, username: string | null): Promise<
     const [score, rank] = await Promise.all([redis.zScore(key, username), redis.zRank(key, username)]);
     if (score !== undefined && rank !== undefined) me = { rank: rank + 1, username, lapMs: score };
   }
-  return { circuit, top, me };
+  return { circuit, scope, day: scope === 'daily' ? day : null, top, me };
 }
 
-/** The viewer: logged-out viewers get null and can still race, but nothing is stored. */
+/** Keep the player's best lap in a board. Returns true when this lap is a new best there. */
+async function keepBest(key: string, username: string, lapMs: number): Promise<boolean> {
+  const previous = await redis.zScore(key, username);
+  if (previous !== undefined && previous <= lapMs) return false;
+  await redis.zAdd(key, { member: username, score: lapMs });
+  return true;
+}
+
+/** The viewer: logged-out viewers get null. They can race the free circuit, but nothing is stored. */
 async function viewer(): Promise<{ userId: string; username: string } | null> {
   const { userId } = context;
   if (!userId) return null;
@@ -96,7 +106,7 @@ api.get('/progress', async (c) => {
   try {
     const who = await viewer();
     const today = dayKey(new Date());
-    const progress = who ? await readProgress(who.userId) : { ...NEW_PROGRESS };
+    const progress = who ? await readProgress(who.userId) : newProgress();
     return c.json<ProgressResponse>(progressResponse(who?.username ?? null, progress, today));
   } catch (error) {
     console.error('GET /api/progress failed:', error);
@@ -104,12 +114,15 @@ api.get('/progress', async (c) => {
   }
 });
 
+/** GET /api/leaderboard/:circuit?scope=daily|all (default daily). */
 api.get('/leaderboard/:circuit', async (c) => {
   const circuit = c.req.param('circuit');
   if (!isCircuitKey(circuit)) return c.json(fail('unknown circuit'), 400);
+  const scope = c.req.query('scope') ?? 'daily';
+  if (!isBoardScope(scope)) return c.json(fail('scope must be daily or all'), 400);
   try {
     const who = await viewer();
-    const board = await readBoard(circuit, who?.username ?? null);
+    const board = await readBoard(scope, circuit, dayKey(new Date()), who?.username ?? null);
     return c.json<LeaderboardResponse>({ type: 'leaderboard', ...board });
   } catch (error) {
     console.error(`GET /api/leaderboard/${circuit} failed:`, error);
@@ -118,8 +131,8 @@ api.get('/leaderboard/:circuit', async (c) => {
 });
 
 /**
- * A race was finished. Records the day (streak and unlocks) and keeps the player's best lap on the circuit.
- * Only circuits the player has unlocked are accepted.
+ * A race was finished. Earns the day's unlock (the first race of a UTC day opens the next circuit for good) and keeps
+ * the player's best clean lap on both the daily and the all-time board. Locked circuits are refused.
  */
 api.post('/finish', async (c) => {
   let body: unknown;
@@ -136,26 +149,43 @@ api.post('/finish', async (c) => {
   if (!who) return c.json(fail('log in to save your times'), 401);
 
   try {
-    const today = dayKey(new Date());
+    const now = new Date();
+    const today = dayKey(now);
     const before = await readProgress(who.userId);
     if (!isUnlocked(before, race.circuit)) return c.json(fail('this circuit is still locked'), 403);
 
-    const { progress, newDay } = applyPlay(before, today);
-    if (newDay) await writeProgress(who.userId, progress);
-    const unlockedCircuit = newDay && unlockedCount(progress) > unlockedCount(before) ? (CIRCUIT_KEYS[unlockedCount(progress) - 1] ?? null) : null;
-
-    const key = boardKey(race.circuit);
-    let personalBest = false;
-    if (race.bestLapMs !== null) {
-      const previous = await redis.zScore(key, who.username);
-      personalBest = previous === undefined || race.bestLapMs < previous;
-      if (personalBest) await redis.zAdd(key, { member: who.username, score: race.bestLapMs });
+    // Claim today's unlock. HSETNX is atomic: it returns 1 only for the first race of the day, so two races finishing
+    // at the same moment cannot unlock two circuits.
+    let progress = before;
+    let unlockedCircuit: CircuitKey | null = null;
+    const claimed = (await redis.hSetNX(daysKey(who.userId), today, '1')) === 1;
+    if (claimed) {
+      const played = applyPlay(before, today);
+      progress = played.progress;
+      unlockedCircuit = played.unlockedCircuit;
+      await redis.hSet(progressKey(who.userId), { lastDay: today, daysPlayed: String(progress.daysPlayed) });
+      if (unlockedCircuit) await redis.hSet(unlockedKey(who.userId), { [unlockedCircuit]: today });
     }
 
+    let dailyBest = false;
+    let personalBest = false;
+    if (race.bestLapMs !== null) {
+      const dKey = dailyBoardKey(today, race.circuit);
+      dailyBest = await keepBest(dKey, who.username, race.bestLapMs);
+      await redis.expire(dKey, Math.ceil(DAY_KEYS_KEEP_MS / 1000));
+      personalBest = await keepBest(allBoardKey(race.circuit), who.username, race.bestLapMs);
+    }
+
+    const [daily, allTime] = await Promise.all([
+      readBoard('daily', race.circuit, today, who.username),
+      readBoard('all', race.circuit, today, who.username),
+    ]);
     return c.json<FinishResponse>({
       type: 'finish',
       progress: progressResponse(who.username, progress, today),
-      leaderboard: await readBoard(race.circuit, who.username),
+      daily,
+      allTime,
+      dailyBest,
       personalBest,
       unlockedCircuit,
     });

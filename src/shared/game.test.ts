@@ -2,13 +2,15 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   CIRCUIT_KEYS,
-  NEW_PROGRESS,
+  FREE_CIRCUIT,
   applyPlay,
   checkFinish,
   dayKey,
-  daysBetween,
+  earnedToday,
+  isBoardScope,
   isUnlocked,
-  liveStreak,
+  newProgress,
+  nextCircuit,
   unlockedCount,
 } from './game.ts';
 
@@ -17,52 +19,69 @@ void test('dayKey uses the UTC calendar day', () => {
   assert.equal(dayKey(new Date('2026-11-18T00:00:00Z')), '2026-11-18');
 });
 
-void test('daysBetween counts whole days across month ends', () => {
-  assert.equal(daysBetween('2026-11-30', '2026-12-01'), 1);
-  assert.equal(daysBetween('2026-11-17', '2026-11-17'), 0);
-  assert.equal(daysBetween('2026-11-17', '2026-11-20'), 3);
+void test('day zero: the first circuit is free for everyone with no race needed', () => {
+  const p = newProgress();
+  assert.equal(FREE_CIRCUIT, 'figure8');
+  assert.equal(isUnlocked(p, 'figure8'), true);
+  assert.equal(isUnlocked(p, 'us-2012'), false);
+  assert.equal(unlockedCount(p), 1);
+  assert.equal(nextCircuit(p), 'us-2012');
 });
 
-void test('first race ever starts a 1-day streak and unlocks the second circuit', () => {
-  const { progress, newDay } = applyPlay(NEW_PROGRESS, '2026-11-17');
+void test('newProgress returns a fresh object each time', () => {
+  const a = newProgress();
+  a.unlocked.push('us-2012');
+  assert.deepEqual(newProgress().unlocked, ['figure8']);
+});
+
+void test('the first race of a day unlocks the next circuit, in order', () => {
+  const { progress, newDay, unlockedCircuit } = applyPlay(newProgress(), '2026-11-17');
   assert.equal(newDay, true);
-  assert.deepEqual(progress, { lastDay: '2026-11-17', streak: 1, bestStreak: 1, daysPlayed: 1 });
-  assert.equal(unlockedCount(progress), 2);
+  assert.equal(unlockedCircuit, 'us-2012');
+  assert.deepEqual(progress, { lastDay: '2026-11-17', daysPlayed: 1, unlocked: ['figure8', 'us-2012'] });
+  assert.equal(earnedToday(progress, '2026-11-17'), true);
+  assert.equal(earnedToday(progress, '2026-11-18'), false);
 });
 
 void test('a second race on the same day changes nothing', () => {
-  const day1 = applyPlay(NEW_PROGRESS, '2026-11-17').progress;
+  const day1 = applyPlay(newProgress(), '2026-11-17').progress;
   const again = applyPlay(day1, '2026-11-17');
   assert.equal(again.newDay, false);
+  assert.equal(again.unlockedCircuit, null);
   assert.deepEqual(again.progress, day1);
 });
 
-void test('consecutive days extend the streak; a missed day restarts it but keeps unlocks', () => {
-  let p = applyPlay(NEW_PROGRESS, '2026-11-17').progress;
+void test('unlocks are permanent: missing days never takes a circuit away', () => {
+  let p = applyPlay(newProgress(), '2026-11-17').progress;
   p = applyPlay(p, '2026-11-18').progress;
-  p = applyPlay(p, '2026-11-19').progress;
-  assert.equal(p.streak, 3);
-  p = applyPlay(p, '2026-11-21').progress; // skipped the 20th
-  assert.equal(p.streak, 1);
-  assert.equal(p.bestStreak, 3);
-  assert.equal(p.daysPlayed, 4);
-  assert.equal(unlockedCount(p), 5);
+  const before = [...p.unlocked];
+  p = applyPlay(p, '2026-12-25').progress; // a long gap
+  assert.deepEqual(p.unlocked.slice(0, before.length), before);
+  assert.equal(p.unlocked.length, before.length + 1);
+  assert.equal(isUnlocked(p, 'us-2012'), true);
+  assert.equal(isUnlocked(p, 'az-2016'), true);
 });
 
-void test('liveStreak survives until a whole day is missed', () => {
-  const p = applyPlay(applyPlay(NEW_PROGRESS, '2026-11-17').progress, '2026-11-18').progress;
-  assert.equal(liveStreak(p, '2026-11-18'), 2);
-  assert.equal(liveStreak(p, '2026-11-19'), 2);
-  assert.equal(liveStreak(p, '2026-11-20'), 0);
-  assert.equal(liveStreak(NEW_PROGRESS, '2026-11-20'), 0);
+void test('one circuit per day: no back-fill for missed days', () => {
+  let p = applyPlay(newProgress(), '2026-11-01').progress;
+  p = applyPlay(p, '2026-11-20').progress;
+  assert.equal(unlockedCount(p), 3);
 });
 
-void test('unlocks follow CIRCUIT_KEYS order and stop at the last circuit', () => {
-  assert.equal(isUnlocked(NEW_PROGRESS, 'figure8'), true);
-  assert.equal(isUnlocked(NEW_PROGRESS, 'us-2012'), false);
-  const veteran = { ...NEW_PROGRESS, daysPlayed: 500 };
-  assert.equal(unlockedCount(veteran), CIRCUIT_KEYS.length);
-  assert.equal(isUnlocked(veteran, 'nl-1948'), true);
+void test('after the last circuit nothing more unlocks, but days still count', () => {
+  const full = { lastDay: '2026-11-17', daysPlayed: 40, unlocked: [...CIRCUIT_KEYS] };
+  assert.equal(nextCircuit(full), null);
+  const r = applyPlay(full, '2026-11-18');
+  assert.equal(r.unlockedCircuit, null);
+  assert.equal(r.progress.unlocked.length, CIRCUIT_KEYS.length);
+  assert.equal(r.progress.daysPlayed, 41);
+});
+
+void test('isBoardScope accepts only daily and all', () => {
+  assert.equal(isBoardScope('daily'), true);
+  assert.equal(isBoardScope('all'), true);
+  assert.equal(isBoardScope('weekly'), false);
+  assert.equal(isBoardScope(undefined), false);
 });
 
 void test('checkFinish accepts a believable race', () => {

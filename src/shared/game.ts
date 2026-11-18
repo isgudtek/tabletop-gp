@@ -1,5 +1,5 @@
 /**
- * Rules shared by the game client and the Devvit server: circuit order, daily unlocks and streaks, lap validation,
+ * Rules shared by the game client and the Devvit server: circuit order, daily unlocks, lap validation,
  * and the API shapes. Pure functions only, so they can be unit-tested and run on either side.
  */
 
@@ -21,63 +21,61 @@ export function isCircuitKey(value: unknown): value is CircuitKey {
   return typeof value === 'string' && (CIRCUIT_KEYS as readonly string[]).includes(value);
 }
 
-/** What the server stores per player. */
+/**
+ * What the server stores per player. Unlocks are permanent: once a circuit is on the list it stays playable, whatever
+ * happens later. There is no streak.
+ */
 export type Progress = {
   /** UTC day (YYYY-MM-DD) of the last finished race, or null before the first one. */
   lastDay: string | null;
-  /** Consecutive UTC days with at least one finished race, ending on lastDay. */
-  streak: number;
-  bestStreak: number;
-  /** Distinct UTC days with at least one finished race. Each one unlocks a circuit. */
+  /** Distinct UTC days with at least one finished race. */
   daysPlayed: number;
+  /** Circuits this player has unlocked, in the order they were unlocked. Always starts with the free "day zero" circuit. */
+  unlocked: CircuitKey[];
 };
 
-export const NEW_PROGRESS: Progress = { lastDay: null, streak: 0, bestStreak: 0, daysPlayed: 0 };
+/** Day zero: the first circuit is free for everyone, with no race needed. */
+export const FREE_CIRCUIT: CircuitKey = CIRCUIT_KEYS[0];
+
+export function newProgress(): Progress {
+  return { lastDay: null, daysPlayed: 0, unlocked: [FREE_CIRCUIT] };
+}
 
 /** UTC calendar day of `date`, as YYYY-MM-DD. */
 export function dayKey(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
-/** Whole days from day `a` to day `b` (both YYYY-MM-DD). */
-export function daysBetween(a: string, b: string): number {
-  return Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
+/** The next circuit in unlock order that the player does not have yet, or null when they have them all. */
+export function nextCircuit(p: Progress): CircuitKey | null {
+  return CIRCUIT_KEYS.find((k) => !p.unlocked.includes(k)) ?? null;
 }
 
 /**
- * Record a finished race on `today`. The first race of a new day unlocks the next circuit and extends the streak
- * (or restarts it at 1 after a missed day). More races on the same day change nothing.
+ * Record a finished race on `today`. The first race of each UTC day unlocks the next circuit. More races on the same
+ * day change nothing. Missing days costs nothing: nothing is ever taken away.
  */
-export function applyPlay(p: Progress, today: string): { progress: Progress; newDay: boolean } {
-  if (p.lastDay === today) return { progress: p, newDay: false };
-  const streak = p.lastDay !== null && daysBetween(p.lastDay, today) === 1 ? p.streak + 1 : 1;
+export function applyPlay(p: Progress, today: string): { progress: Progress; newDay: boolean; unlockedCircuit: CircuitKey | null } {
+  if (p.lastDay === today) return { progress: p, newDay: false, unlockedCircuit: null };
+  const next = nextCircuit(p);
   return {
-    progress: {
-      lastDay: today,
-      streak,
-      bestStreak: Math.max(p.bestStreak, streak),
-      daysPlayed: p.daysPlayed + 1,
-    },
+    progress: { lastDay: today, daysPlayed: p.daysPlayed + 1, unlocked: next ? [...p.unlocked, next] : p.unlocked },
     newDay: true,
+    unlockedCircuit: next,
   };
 }
 
-/**
- * The streak as of `today`: it still counts if the last race was today or yesterday (today's race can extend it),
- * and is 0 once a whole day has been missed.
- */
-export function liveStreak(p: Progress, today: string): number {
-  if (p.lastDay === null) return 0;
-  return daysBetween(p.lastDay, today) <= 1 ? p.streak : 0;
-}
-
-/** Circuits open to a player: the Classic Figure-8, plus one per day played. */
 export function unlockedCount(p: Progress): number {
-  return Math.min(CIRCUIT_KEYS.length, 1 + p.daysPlayed);
+  return p.unlocked.length;
 }
 
 export function isUnlocked(p: Progress, key: CircuitKey): boolean {
-  return CIRCUIT_KEYS.indexOf(key) < unlockedCount(p);
+  return key === FREE_CIRCUIT || p.unlocked.includes(key);
+}
+
+/** True once today's unlock has been earned (the next one comes tomorrow). */
+export function earnedToday(p: Progress, today: string): boolean {
+  return p.lastDay === today;
 }
 
 /** Bounds for a believable lap on any circuit (ms). The fastest real laps take several seconds. */
@@ -115,8 +113,18 @@ export function checkFinish(body: unknown): { ok: true; value: FinishRequest } |
 
 export type LeaderboardEntry = { rank: number; username: string; lapMs: number };
 
+/** 'daily' resets every UTC day; 'all' keeps each player's best lap ever. */
+export type BoardScope = 'daily' | 'all';
+
+export function isBoardScope(value: unknown): value is BoardScope {
+  return value === 'daily' || value === 'all';
+}
+
 export type Leaderboard = {
   circuit: CircuitKey;
+  scope: BoardScope;
+  /** The UTC day a daily board belongs to; null for the all-time board. */
+  day: string | null;
   top: LeaderboardEntry[];
   /** The player's own entry, when they have one (it may be outside the top list). */
   me: LeaderboardEntry | null;
@@ -124,13 +132,15 @@ export type Leaderboard = {
 
 export type ProgressResponse = {
   type: 'progress';
-  /** null when the viewer is logged out: they can race but nothing is saved. */
+  /** null when the viewer is logged out: they can race the free circuit but nothing is saved. */
   username: string | null;
   today: string;
   progress: Progress;
-  streak: number;
+  /** Number of circuits open. */
   unlocked: number;
   total: number;
+  /** True when today's unlock is already earned. */
+  earnedToday: boolean;
 };
 
 export type LeaderboardResponse = { type: 'leaderboard' } & Leaderboard;
@@ -138,8 +148,11 @@ export type LeaderboardResponse = { type: 'leaderboard' } & Leaderboard;
 export type FinishResponse = {
   type: 'finish';
   progress: ProgressResponse;
-  leaderboard: Leaderboard;
-  /** True when this lap beat the player's previous best on the circuit. */
+  daily: Leaderboard;
+  allTime: Leaderboard;
+  /** True when this lap beat the player's best of today on the circuit. */
+  dailyBest: boolean;
+  /** True when this lap beat the player's all-time best on the circuit. */
   personalBest: boolean;
   /** Key of the circuit this race unlocked, or null. */
   unlockedCircuit: CircuitKey | null;
