@@ -13,7 +13,7 @@ import {
   isBoardScope,
   isUnlocked,
   newProgress,
-  openCircuits,
+  openFor,
   unlockedCount,
 } from './game.ts';
 
@@ -27,7 +27,7 @@ void test('Figure-8 is free every day and needs no race', () => {
   assert.equal(isUnlocked(p, 'figure8', LAUNCH_DAY), true);
   assert.equal(isUnlocked(p, 'us-2012', LAUNCH_DAY), true);
   assert.equal(isUnlocked(p, 'az-2016', LAUNCH_DAY), false);
-  assert.deepEqual(openCircuits('2026-11-18'), ['figure8', 'az-2016']);
+  assert.deepEqual(openFor(p, '2026-11-18'), ['figure8', 'az-2016']);
   assert.equal(unlockedCount(p), 1);
   assert.equal(daysUntilFeatured('figure8', LAUNCH_DAY), null);
 });
@@ -123,4 +123,13 @@ void test('checkFinish rejects bad input', () => {
     { circuit: 'figure8', laps: 3, bestLapMs: '8000', totalMs: 26000 },
   ];
   for (const body of bad) assert.equal(checkFinish(body).ok, false, JSON.stringify(body));
+});
+
+void test('a track raced on its day stays playable forever, and only that player keeps it', () => {
+  const day0Track = CYCLE_KEYS[0]!;
+  const raced = applyPlay(newProgress(), LAUNCH_DAY).progress;
+  const later = '2027-06-01';
+  assert.equal(isUnlocked(raced, day0Track, later), true);
+  assert.equal(isUnlocked(newProgress(), day0Track, later), false, 'a player who never raced it does not have it');
+  assert.equal(openFor(raced, later).includes('figure8'), true);
 });

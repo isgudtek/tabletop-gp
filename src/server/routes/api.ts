@@ -10,7 +10,7 @@ import {
   isBoardScope,
   isCircuitKey,
   isUnlocked,
-  openCircuits,
+  openFor,
   circuitOfDay,
   newProgress,
 } from '../../shared/game';
@@ -68,7 +68,7 @@ function progressResponse(username: string | null, progress: Progress, today: st
     today,
     progress,
     todayCircuit: circuitOfDay(today),
-    open: openCircuits(today),
+    open: openFor(progress, today),
     total: CIRCUIT_KEYS.length,
     earnedToday: earnedToday(progress, today),
   };

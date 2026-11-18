@@ -452,7 +452,7 @@ export function mountTitle(actions, drawPreview, circuits, garage) {
       chooserSub.innerHTML = '';
       const open = document.createElement('b');
       open.textContent = `${u.openCount}/${u.total}`;
-      chooserSub.append(open, document.createTextNode(` open today. ${u.message}`));
+      chooserSub.append(open, document.createTextNode(` open. ${u.message}`));
       const play = s.mode === 'TT' ? 'solo' : 'ai';
       for (const b of groupButtons('play')) b.classList.toggle('on', b.dataset.value === play);
       q('.rival-sec').style.display = play === 'ai' ? '' : 'none'; // the rival only exists against the AI

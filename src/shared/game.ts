@@ -103,9 +103,17 @@ export function openCircuits(today: string): CircuitKey[] {
   return featured === FREE_CIRCUIT ? [FREE_CIRCUIT] : [FREE_CIRCUIT, featured];
 }
 
-/** Playable today: Figure-8, or today's track of the day. Earlier tracks are not open again. */
-export function isUnlocked(_p: Progress, key: CircuitKey, today: string): boolean {
-  return openCircuits(today).includes(key);
+/**
+ * Every circuit this player can race today: Figure-8, today's track of the day, and every track they have unlocked
+ * on its day. Unlocks are permanent, so a track raced on its day stays playable.
+ */
+export function openFor(p: Progress, today: string): CircuitKey[] {
+  const open = new Set<CircuitKey>([FREE_CIRCUIT, circuitOfDay(today), ...p.unlocked]);
+  return CIRCUIT_KEYS.filter((k) => open.has(k));
+}
+
+export function isUnlocked(p: Progress, key: CircuitKey, today: string): boolean {
+  return openFor(p, today).includes(key);
 }
 
 /** True once today's track has been earned (the next day's track comes tomorrow). */
@@ -173,7 +181,7 @@ export type ProgressResponse = {
   /** The track of the day, the same for everyone. */
   todayCircuit: CircuitKey;
   progress: Progress;
-  /** Circuits playable today: Figure-8 and today's track. */
+  /** Circuits this player can race today. */
   open: CircuitKey[];
   total: number;
   /** True when today's track is already earned. */
