@@ -166,11 +166,14 @@ export function dayNumber(day: string): number {
 }
 
 /**
- * The circuit featured on a UTC day. Every circuit comes up in turn, in CIRCUIT_KEYS order, so the same day always
- * gives the same circuit everywhere. `offsetDays` shifts the day (used to simulate days passing).
+ * Day zero of the daily circuit: the Classic Figure-8 is featured. Each day after that features the next circuit in
+ * CIRCUIT_KEYS order, the same circuit the players unlock that day. After the last one, the order starts again.
  */
+export const LAUNCH_DAY = '2026-11-17';
+
+/** The circuit featured on a UTC day. `offsetDays` shifts the day (used to simulate days passing). */
 export function circuitOfDay(day: string, offsetDays = 0): CircuitKey {
-  const n = dayNumber(day) + offsetDays;
+  const n = dayNumber(day) - dayNumber(LAUNCH_DAY) + offsetDays;
   const i = ((n % CIRCUIT_KEYS.length) + CIRCUIT_KEYS.length) % CIRCUIT_KEYS.length;
   return CIRCUIT_KEYS[i] ?? FREE_CIRCUIT;
 }

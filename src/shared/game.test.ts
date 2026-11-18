@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   CIRCUIT_KEYS,
   FREE_CIRCUIT,
+  LAUNCH_DAY,
   circuitOfDay,
   applyPlay,
   checkFinish,
@@ -113,16 +114,17 @@ void test('checkFinish rejects bad input', () => {
   for (const body of bad) assert.equal(checkFinish(body).ok, false, JSON.stringify(body));
 });
 
-void test('circuitOfDay: same day, same circuit; the next day gives the next circuit', () => {
-  const a = circuitOfDay('2026-11-17');
-  assert.equal(circuitOfDay('2026-11-17'), a);
-  assert.equal(circuitOfDay('2026-11-18'), CIRCUIT_KEYS[(CIRCUIT_KEYS.indexOf(a) + 1) % CIRCUIT_KEYS.length]);
+void test('circuitOfDay: launch day is the Figure-8, then one circuit per day in order', () => {
+  assert.equal(circuitOfDay(LAUNCH_DAY), 'figure8');
+  assert.equal(circuitOfDay('2026-11-18'), 'us-2012');
+  assert.equal(circuitOfDay('2026-11-19'), 'az-2016');
+  assert.equal(circuitOfDay('2026-11-17', 2), 'az-2016');
 });
 
-void test('circuitOfDay wraps around and handles simulated offsets', () => {
-  assert.equal(circuitOfDay('2026-11-17', 2), circuitOfDay('2026-11-19'));
-  assert.equal(circuitOfDay('2026-11-17', -1), circuitOfDay('2026-11-16'));
+void test('circuitOfDay wraps after the last circuit and covers every circuit once per cycle', () => {
   const seen = new Set<string>();
-  for (let i = 0; i < CIRCUIT_KEYS.length; i++) seen.add(circuitOfDay('2026-11-17', i));
+  for (let i = 0; i < CIRCUIT_KEYS.length; i++) seen.add(circuitOfDay(LAUNCH_DAY, i));
   assert.equal(seen.size, CIRCUIT_KEYS.length);
+  assert.equal(circuitOfDay(LAUNCH_DAY, CIRCUIT_KEYS.length), 'figure8');
+  assert.equal(circuitOfDay('2026-11-16'), CIRCUIT_KEYS[CIRCUIT_KEYS.length - 1]);
 });
