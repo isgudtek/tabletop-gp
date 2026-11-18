@@ -470,10 +470,10 @@ const title = mountTitle(
       garagePreview.setModel(key);
       refreshMenus();
     },
-    // The arrows step through the open circuits only.
-    prev: () => selectCircuit((activeIndex - 1 + openCount()) % openCount()),
-    next: () => selectCircuit((activeIndex + 1) % openCount()),
-    pick: (i) => isOpen(i) && selectCircuit(i),
+    // Every circuit can be browsed and previewed; a locked one shows a padlock and cannot be raced.
+    prev: () => selectCircuit((activeIndex - 1 + CIRCUITS.length) % CIRCUITS.length),
+    next: () => selectCircuit((activeIndex + 1) % CIRCUITS.length),
+    pick: (i) => selectCircuit(i),
     setRival: (k) => race.setRival(k),
     setLaps: (n) => race.setLaps(n),
     start: () => beginRace(),
@@ -510,6 +510,40 @@ const server = { status: 'loading', profile: null, boards: new Map(), boardAt: n
 const openCount = () => (server.status === 'offline' ? CIRCUITS.length : server.profile ? server.profile.unlocked : 1);
 const isOpen = (i) => i >= 0 && i < openCount();
 const playedToday = () => !!server.profile && server.profile.progress.lastDay === server.profile.today;
+/** When locked circuit `i` opens: the next one opens with today's race (or tomorrow if you already raced today). */
+function lockText(i) {
+  if (server.status === 'loading') return 'Loading your progress...';
+  if (!server.profile?.username) return 'Log in to Reddit to unlock circuits';
+  const days = i - openCount() + (playedToday() ? 1 : 0);
+  return days === 0 ? 'Finish a race today to unlock it' : days === 1 ? 'Unlocks tomorrow' : `Unlocks in ${days} days of racing`;
+}
+
+// Big padlock over a locked circuit on the title screen, centred on the part of the screen the track fills.
+const lockEl = document.createElement('div');
+lockEl.id = 'lock-overlay';
+lockEl.innerHTML = `<svg viewBox="0 0 64 64" aria-hidden="true"><rect x="12" y="28" width="40" height="30" rx="6" fill="#ffd400"/>
+  <path d="M20 28v-8a12 12 0 0 1 24 0v8" fill="none" stroke="#ffd400" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="32" cy="41" r="4.5" fill="#1a1405"/><rect x="30" y="43" width="4" height="8" rx="2" fill="#1a1405"/></svg>
+  <b>LOCKED</b><span></span>`;
+const lockCss = document.createElement('style');
+lockCss.textContent = `
+#lock-overlay { position: fixed; z-index: 11; display: none; flex-direction: column; align-items: center; gap: 6px; pointer-events: none;
+  transform: translate(-50%, -50%); padding: 18px 26px; border-radius: 18px; background: rgba(5,6,10,0.72);
+  border: 2px solid rgba(255,212,0,0.55); box-shadow: 0 0 40px rgba(255,212,0,0.18); text-align: center; }
+#lock-overlay svg { width: clamp(64px, 14vmin, 120px); height: auto; filter: drop-shadow(0 0 12px rgba(255,212,0,0.45)); }
+#lock-overlay b { font: 400 clamp(16px, 3.4vmin, 26px) 'GP Pixel', monospace; color: #ffd400; letter-spacing: .08em; }
+#lock-overlay span { font: 700 clamp(11px, 2vmin, 14px) monospace; color: #efe6ff; max-width: 60vw; }`;
+document.head.appendChild(lockCss);
+document.body.appendChild(lockEl);
+function updateLock() {
+  const show = phase === 'menu' && !isOpen(activeIndex) && pendingIndex < 0;
+  lockEl.style.display = show ? 'flex' : 'none';
+  if (!show) return;
+  const safe = home.safe ?? { x: 0, y: 0, w: window.innerWidth, h: window.innerHeight };
+  lockEl.style.left = `${Math.round(safe.x + safe.w / 2)}px`;
+  lockEl.style.top = `${Math.round(safe.y + safe.h / 2)}px`;
+  lockEl.querySelector('span').textContent = lockText(activeIndex);
+}
 
 function unlockMessage() {
   if (server.status === 'offline') return 'Offline: every circuit is open.';
@@ -739,12 +773,14 @@ function refreshMenus() {
     playerModel,
     rivalsEnabled: race.mode === MODE.VS,
     unlock: { count: openCount(), total: CIRCUITS.length, playedToday: playedToday(), message: unlockMessage() },
+    locked: !isOpen(activeIndex),
   };
   title.refresh(s);
   dock.refresh();
   // The leaderboard sits on the title screen only.
   board.show(phase === 'menu');
   if (phase === 'menu') renderBoard();
+  updateLock();
 }
 
 /** START on the title screen: straight to the countdown. The view fits itself, so there is no camera setup step. */
@@ -1270,6 +1306,7 @@ renderer.setAnimationLoop(() => {
     sigAcc = 0;
     const sig = layoutSignature();
     if (sig !== layoutSig) refit();
+    updateLock();
   }
 
   // Camera: a tween between views; on the title a gentle sway that stays fitted; in a race OVERVIEW stays where the
@@ -1311,14 +1348,14 @@ renderer.setAnimationLoop(() => {
   if (state.padStart && phase === 'menu') beginRace();
   if (state.padSound) toggleSound();
 
-  // Circuit keys (title screen only, open circuits only).
+  // Circuit keys (title screen only).
   switchCooldown = Math.max(0, switchCooldown - dt);
   const cycled = cycleQueued;
   cycleQueued = 0;
   let pick = -1;
   if (phase === 'menu' && !race.busy) {
-    if (cycled !== 0) pick = (activeIndex + cycled + openCount()) % openCount();
-    else if (switchCooldown === 0 && isOpen(state.circuitIndex)) pick = state.circuitIndex;
+    if (cycled !== 0) pick = (activeIndex + cycled + CIRCUITS.length) % CIRCUITS.length;
+    else if (switchCooldown === 0 && state.circuitIndex >= 0 && state.circuitIndex < CIRCUITS.length) pick = state.circuitIndex;
   }
   if (pick >= 0) {
     switchCooldown = 0.4;

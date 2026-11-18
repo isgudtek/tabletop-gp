@@ -244,15 +244,16 @@ const STYLE = `
 #chooser .grid button canvas { width: 100%; height: auto; aspect-ratio: 1; display: block; border-radius: 6px; }
 #chooser .grid button:hover { border-color: rgba(190,140,255,0.6); }
 #chooser .grid button.on { background: rgba(92,46,160,0.6); border-color: #b48cff; color: #fff; }
-#chooser .grid button.locked { cursor: default; border-style: dashed; }
-#chooser .grid button.locked:hover { border-color: rgba(255,255,255,0.1); }
-#chooser .grid button .day { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); line-height: 1.2; white-space: nowrap;
+#chooser .grid button.locked { border-style: dashed; }
+#chooser .grid button.locked canvas { opacity: .8; }
+#chooser .grid button .day { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); line-height: 1.2; white-space: nowrap;
   font: 700 10px monospace; letter-spacing: .08em; color: #ffd400; background: rgba(5,6,10,0.85); padding: 3px 6px; border-radius: 5px; }
 #chooser .grid button:not(.locked) .day { display: none; }
 #chooser .grid button.next .day { color: #fff; background: rgba(92,46,160,0.9); }
 #chooser .close { font: 700 12px monospace; padding: 8px 14px; border-radius: 8px; cursor: pointer; background: rgba(20,22,34,0.8); color: #d8d0ea;
   border: 1px solid rgba(255,255,255,0.12); }
-@media (max-width: 420px) { #chooser .grid { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 5px; } }
+@media (max-width: 420px) { #chooser .grid { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 5px; }
+  #chooser .grid button .day { font-size: 8px; padding: 2px 4px; letter-spacing: 0; top: 6px; } }
 #garage-pop { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; z-index: 30;
   background: rgba(5,6,10,0.7); font-family: monospace; }
 #garage-pop .box { width: min(380px, 92vw); max-height: 88vh; overflow: auto; padding: 22px; border-radius: 14px;
@@ -348,9 +349,8 @@ export function mountTitle(actions, drawPreview, circuits, garage) {
     day.className = 'day';
     b.append(cv, day);
     b.addEventListener('click', () => {
-      if (b.classList.contains('locked')) return;
       closeChooser();
-      actions.pick(i);
+      actions.pick(i); // locked circuits can be previewed, not raced
     });
     grid.appendChild(b);
     return { b, cv, day, state: '' };
@@ -432,7 +432,7 @@ export function mountTitle(actions, drawPreview, circuits, garage) {
       const u = s.unlock;
       thumbs.forEach((t, i) => {
         const locked = i >= u.count;
-        const state = i === s.index ? 'active' : locked ? 'locked' : 'idle';
+        const state = i === s.index ? 'active' : 'idle';
         if (t.state !== state) {
           drawPreview(t.cv, i, state);
           t.state = state;
@@ -440,8 +440,9 @@ export function mountTitle(actions, drawPreview, circuits, garage) {
         t.b.classList.toggle('on', i === s.index);
         t.b.classList.toggle('locked', locked);
         t.b.classList.toggle('next', locked && i === u.count);
-        t.b.title = locked ? `${circuits[i].name}: locked` : circuits[i].name;
-        t.day.textContent = !locked ? '' : i === u.count ? (u.playedToday ? 'TOMORROW' : 'RACE TODAY') : `DAY +${i - u.count + (u.playedToday ? 1 : 0)}`;
+        t.b.title = locked ? `${circuits[i].name}: locked (preview only)` : circuits[i].name;
+        const days = i - u.count + (u.playedToday ? 1 : 0);
+        t.day.textContent = !locked ? '' : `\u{1F512} ${days === 0 ? 'TODAY' : days === 1 ? 'TOMORROW' : `DAY +${days}`}`;
       });
       chooserSub.innerHTML = '';
       const open = document.createElement('b');
@@ -458,10 +459,10 @@ export function mountTitle(actions, drawPreview, circuits, garage) {
       for (const b of groupButtons('laps')) b.classList.toggle('on', Number(b.dataset.value) === s.laps);
       for (const b of groupButtons('play')) b.disabled = s.busy;
       for (const b of groupButtons('laps')) b.disabled = s.busy;
-      q('[data-act=start]').disabled = s.busy;
+      const startBtn = q('[data-act=start]');
+      startBtn.disabled = s.busy || s.locked;
+      startBtn.textContent = s.locked ? '\u{1F512} LOCKED' : 'START RACE';
       for (const sel of ['[data-act=prev]', '[data-act=next]', '[data-act=choose]', '[data-act=day]', '[data-act=haunted]']) q(sel).disabled = s.busy;
-      // One open circuit: the arrows have nowhere to go.
-      for (const sel of ['[data-act=prev]', '[data-act=next]']) q(sel).disabled = s.busy || u.count < 2;
       q('[data-act=sound]').textContent = s.muted ? 'SOUND OFF' : 'SOUND ON';
       q('[data-act=day]').textContent = s.day ? '\u2600 DAY' : '\u263E NIGHT';
       q('[data-act=quality]').textContent = `DETAIL: ${(s.quality || 'medium').toUpperCase()}`;
