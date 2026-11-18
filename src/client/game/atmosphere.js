@@ -321,7 +321,7 @@ export class Atmosphere {
     this.sunHalo.material.depthTest = false;
     this.sunDisc.renderOrder = this.sunHalo.renderOrder = 999;
     // A grass square under the circuit, on the table top. Sized and placed in setTrack().
-    this.grass = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ color: 0x4f9a3f, roughness: 0.95 }));
+    this.grass = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ color: 0x0a6b36, roughness: 0.95 }));
     this.grass.rotation.x = -Math.PI / 2;
     this.grass.receiveShadow = true;
     scene.add(this.grass);
@@ -429,8 +429,8 @@ export class Atmosphere {
     camera.add(this.sunDisc, this.sunHalo);
     this.sunDisc.scale.setScalar(0.1);
     this.sunHalo.scale.setScalar(0.9);
-    this.sunDisc.position.set(0.6, 0.75, -3);
-    this.sunHalo.position.set(0.6, 0.75, -3);
+    this.sunDisc.position.set(0.6, 1.8, -3);
+    this.sunHalo.position.set(0.6, 1.8, -3);
   }
 
   /** Haunted mode on or off: the teal smoky churchyard look, or the normal palette. */
