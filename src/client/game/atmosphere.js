@@ -429,8 +429,8 @@ export class Atmosphere {
     camera.add(this.sunDisc, this.sunHalo);
     this.sunDisc.scale.setScalar(0.1);
     this.sunHalo.scale.setScalar(0.9);
-    this.sunDisc.position.set(0.6, 1.8, -3);
-    this.sunHalo.position.set(0.6, 1.8, -3);
+    this.sunDisc.position.set(0.6, 1.3, -3);
+    this.sunHalo.position.set(0.6, 1.3, -3);
   }
 
   /** Haunted mode on or off: the teal smoky churchyard look, or the normal palette. */
