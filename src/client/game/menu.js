@@ -243,7 +243,7 @@ const STYLE = `
 #chooser h2 { margin: 0; font: 700 16px Georgia, serif; letter-spacing: .12em; }
 #chooser .sub { font: 600 11px monospace; color: #a79cc4; margin-bottom: 12px; line-height: 1.4; }
 #chooser .sub b { color: #ffd400; }
-#chooser .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 6px; overflow-y: auto; min-height: 0;
+#chooser .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 6px; overflow-x: hidden; overflow-y: auto; min-height: 0;
   padding-right: 2px; scrollbar-width: thin; }
 #chooser .grid button { position: relative; padding: 4px; border-radius: 8px; cursor: pointer; line-height: 0;
   border: 1px solid rgba(255,255,255,0.1); background: rgba(20,22,34,0.8); color: #d8d0ea; }
@@ -252,7 +252,7 @@ const STYLE = `
 #chooser .grid button.on { background: rgba(92,46,160,0.6); border-color: #b48cff; color: #fff; }
 #chooser .grid button.locked { border-style: dashed; }
 #chooser .grid button.locked canvas { opacity: .8; }
-#chooser .grid button .day { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); line-height: 1.2; white-space: nowrap;
+#chooser .grid button .day { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); line-height: 1.2; white-space: nowrap; max-width: 94%; overflow: hidden; text-overflow: ellipsis;
   font: 700 10px monospace; letter-spacing: .08em; color: #ffd400; background: rgba(5,6,10,0.85); padding: 3px 6px; border-radius: 5px; }
 #chooser .grid button:not(.locked) .day { display: none; }
 #chooser .grid button.next .day { color: #fff; background: rgba(92,46,160,0.9); }
