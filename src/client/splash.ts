@@ -1,5 +1,34 @@
 import { requestExpandedMode, context } from '@devvit/web/client';
 
+// The game reads this key when it opens, so the sound setting carries over.
+const MUTE_KEY = 'tgp-muted';
+const ICON_ON = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 10h4l5-4v12l-5-4H4z" fill="currentColor"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+const ICON_OFF = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 10h4l5-4v12l-5-4H4z" fill="currentColor"/><path d="M16.5 9.5l5 5M21.5 9.5l-5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+
+function readMuted(): boolean {
+  try {
+    return localStorage.getItem(MUTE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+const soundBtn = document.getElementById('sound-btn') as HTMLButtonElement;
+let muted = readMuted();
+const paintSound = (): void => {
+  soundBtn.innerHTML = muted ? ICON_OFF : ICON_ON;
+};
+soundBtn.addEventListener('click', () => {
+  muted = !muted;
+  try {
+    localStorage.setItem(MUTE_KEY, muted ? '1' : '0');
+  } catch {
+    // storage blocked: the choice lasts for this view only
+  }
+  paintSound();
+});
+paintSound();
+
 const startButton = document.getElementById('start-button') as HTMLButtonElement;
 
 startButton.addEventListener('click', (e) => {

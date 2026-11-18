@@ -6,6 +6,11 @@
     Arial, sans-serif;
 }
 
+/* Round sound button, top right: the same look as the race dock's speaker button. */
+.rb { position: absolute; top: 14px; right: 14px; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center;
+  cursor: pointer; padding: 0; color: #e8e2f5; background: rgba(12,14,24,0.72); border: 1px solid rgba(190,140,255,0.45);
+  box-shadow: 0 4px 16px rgba(0,0,0,0.35); }
+.rb svg { display: block; }
 .app {
   display: flex;
   flex-direction: column;

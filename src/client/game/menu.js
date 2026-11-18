@@ -214,6 +214,24 @@ const STYLE = `
 #board.docked .bhead { display: none; }
 #board.docked .rows { max-height: 22vh; overflow-y: auto; }
 #board.docked .stat b { font-size: 14px; }
+/* Phones: the title card does not scroll. Best laps open in a popup; SOUND sits top-left, BEST LAPS top-right. */
+#board-open { display: none; position: absolute; top: 10px; right: 10px; z-index: 2; font: 700 10px monospace; letter-spacing: .08em; padding: 6px 9px;
+  min-height: 0; border-radius: 8px; cursor: pointer; border: 1px solid rgba(190,140,255,0.5); background: rgba(20,22,34,0.9); color: #e8e2f5; }
+#board-pop { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; padding: 16px; box-sizing: border-box;
+  background: rgba(5,6,10,0.7); z-index: 25; font-family: monospace; }
+#board-pop.on { display: flex; }
+#board-pop #board.docked { width: min(340px, 92vw); max-height: 80vh; box-sizing: border-box; padding: 16px; border-radius: 16px;
+  background: rgba(12,14,24,0.97); border: 1px solid rgba(255,255,255,0.1); gap: 9px; }
+#board-pop #board.docked .rows { max-height: 52vh; overflow-y: auto; }
+@media (max-width: 760px) {
+  #title .card { max-height: none; overflow: hidden; position: relative; padding: 12px 12px 20px; }
+  #title .foot { position: absolute; top: 10px; left: 10px; bottom: auto; padding: 0; z-index: 2; }
+  #title .foot .keys { display: none; }
+  #title .foot button { padding: 6px 9px; min-height: 0; font-size: 10px; border-radius: 8px; }
+  #title .board-slot { display: none; }
+  #board-open { display: block; }
+  #title .start { margin-top: 4px; }
+}
 @media (max-width: 760px) {
   #title { align-items: flex-end; padding: 0; }
   #title .card { width: 100%; box-sizing: border-box; max-height: 70vh; border-radius: 16px 16px 0 0; padding: 12px 12px 10px;

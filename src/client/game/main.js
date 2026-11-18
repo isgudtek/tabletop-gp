@@ -142,6 +142,11 @@ hud.showOverlay();
 hud.canvas.style.display = 'none'; // the title screen comes first
 
 const audio = new SlotAudio();
+try {
+  if (localStorage.getItem('tgp-muted') === '1') audio.setMuted(true); // the sound setting from the splash
+} catch {
+  // storage blocked: sound starts on
+}
 const locator = new CarLocator(scene); // the yellow "this is your car" arrow
 let locateManual = false; // asked for with I or the locate button: shown even in the chase view
 let lastRaceState = '';
@@ -586,13 +591,28 @@ function unlockMessage() {
   return playedToday() ? `Today's track ${todayName()} is unlocked. Come back tomorrow.` : `Race ${todayName()} today to unlock it.`;
 }
 
+// Phones: the leaderboard opens from a BEST LAPS button in a popup, so the title card never scrolls.
+const boardPop = document.createElement('div');
+boardPop.id = 'board-pop';
+document.body.appendChild(boardPop);
+boardPop.addEventListener('click', (e) => {
+  if (e.target === boardPop) boardPop.classList.remove('on');
+});
+const boardOpen = document.createElement('button');
+boardOpen.id = 'board-open';
+boardOpen.type = 'button';
+boardOpen.tabIndex = -1;
+boardOpen.textContent = 'BEST LAPS';
+boardOpen.addEventListener('click', () => boardPop.classList.add('on'));
+title.el.querySelector('.card').appendChild(boardOpen);
+
 const board = mountBoard((scope) => {
   server.scope = scope;
   loadBoard();
 });
 // Phones: the leaderboard sits inside the title card, under START. Wider screens: it floats on the right.
 const narrow = window.matchMedia('(max-width: 760px)');
-const dockBoard = () => board.dock(narrow.matches ? title.boardSlot : null, title.el);
+const dockBoard = () => (narrow.matches ? board.dock(boardPop, null) : board.dock(null, title.el));
 dockBoard();
 narrow.addEventListener('change', dockBoard);
 
@@ -986,6 +1006,11 @@ function toggleDay() {
 function toggleSound() {
   audio.ensure();
   audio.setMuted(!audio.muted);
+  try {
+    localStorage.setItem('tgp-muted', audio.muted ? '1' : '0');
+  } catch {
+    // storage blocked: the setting lasts for this view only
+  }
   refreshMenus();
 }
 
@@ -1341,7 +1366,11 @@ document.body.appendChild(fpsEl);
 let fpsFrames = 0;
 let fpsSince = performance.now();
 
+// The splash-style loader (logo and loading bar) stays until the first frame is drawn and a short minimum has passed,
+// then fades out. Without the minimum it flashed past before the game was on screen.
 let bootLoader = document.getElementById('boot-loader');
+const bootStart = performance.now();
+const BOOT_MIN_MS = 2200;
 renderer.setAnimationLoop(() => {
   fpsFrames++;
   const nowFps = performance.now();
@@ -1521,9 +1550,11 @@ renderer.setAnimationLoop(() => {
   }
 
   renderer.render(scene, camera);
-  if (bootLoader) {
-    bootLoader.remove(); // the first frame is on screen: the loader can go
+  if (bootLoader && performance.now() - bootStart > BOOT_MIN_MS) {
+    const el = bootLoader;
     bootLoader = null;
+    el.style.opacity = '0';
+    setTimeout(() => el.remove(), 600);
   }
 });
 
