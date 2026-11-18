@@ -32,6 +32,20 @@
         "location": "subreddit",
         "forUserType": "moderator",
         "endpoint": "/internal/menu/example-form"
+      },
+      {
+        "label": "Post circuit of the day",
+        "description": "tabletop-gp",
+        "location": "subreddit",
+        "forUserType": "moderator",
+        "endpoint": "/internal/menu/circuit-today"
+      },
+      {
+        "label": "Simulate: circuit 2 days on",
+        "description": "tabletop-gp",
+        "location": "subreddit",
+        "forUserType": "moderator",
+        "endpoint": "/internal/menu/circuit-simulate"
       }
     ]
   },
@@ -47,5 +61,13 @@
   },
   "dev": {
     "subreddit": "tabletop_gp_dev"
+  },
+  "scheduler": {
+    "tasks": {
+      "daily-circuit": {
+        "endpoint": "/internal/scheduler/daily-circuit",
+        "cron": "0 12 * * *"
+      }
+    }
   }
 }

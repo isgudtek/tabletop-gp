@@ -159,3 +159,18 @@ export type FinishResponse = {
 };
 
 export type ErrorResponse = { type: 'error'; message: string };
+
+/** Days since 1970-01-01 (UTC) for a YYYY-MM-DD key. */
+export function dayNumber(day: string): number {
+  return Math.floor(Date.parse(`${day}T00:00:00Z`) / 86_400_000);
+}
+
+/**
+ * The circuit featured on a UTC day. Every circuit comes up in turn, in CIRCUIT_KEYS order, so the same day always
+ * gives the same circuit everywhere. `offsetDays` shifts the day (used to simulate days passing).
+ */
+export function circuitOfDay(day: string, offsetDays = 0): CircuitKey {
+  const n = dayNumber(day) + offsetDays;
+  const i = ((n % CIRCUIT_KEYS.length) + CIRCUIT_KEYS.length) % CIRCUIT_KEYS.length;
+  return CIRCUIT_KEYS[i] ?? FREE_CIRCUIT;
+}

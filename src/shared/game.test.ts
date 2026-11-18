@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   CIRCUIT_KEYS,
   FREE_CIRCUIT,
+  circuitOfDay,
   applyPlay,
   checkFinish,
   dayKey,
@@ -110,4 +111,18 @@ void test('checkFinish rejects bad input', () => {
     { circuit: 'figure8', laps: 3, bestLapMs: '8000', totalMs: 26000 },
   ];
   for (const body of bad) assert.equal(checkFinish(body).ok, false, JSON.stringify(body));
+});
+
+void test('circuitOfDay: same day, same circuit; the next day gives the next circuit', () => {
+  const a = circuitOfDay('2026-11-17');
+  assert.equal(circuitOfDay('2026-11-17'), a);
+  assert.equal(circuitOfDay('2026-11-18'), CIRCUIT_KEYS[(CIRCUIT_KEYS.indexOf(a) + 1) % CIRCUIT_KEYS.length]);
+});
+
+void test('circuitOfDay wraps around and handles simulated offsets', () => {
+  assert.equal(circuitOfDay('2026-11-17', 2), circuitOfDay('2026-11-19'));
+  assert.equal(circuitOfDay('2026-11-17', -1), circuitOfDay('2026-11-16'));
+  const seen = new Set<string>();
+  for (let i = 0; i < CIRCUIT_KEYS.length; i++) seen.add(circuitOfDay('2026-11-17', i));
+  assert.equal(seen.size, CIRCUIT_KEYS.length);
 });

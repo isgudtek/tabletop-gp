@@ -1302,6 +1302,7 @@ document.body.appendChild(fpsEl);
 let fpsFrames = 0;
 let fpsSince = performance.now();
 
+let bootLoader = document.getElementById('boot-loader');
 renderer.setAnimationLoop(() => {
   fpsFrames++;
   const nowFps = performance.now();
@@ -1480,6 +1481,10 @@ renderer.setAnimationLoop(() => {
   }
 
   renderer.render(scene, camera);
+  if (bootLoader) {
+    bootLoader.remove(); // the first frame is on screen: the loader can go
+    bootLoader = null;
+  }
 });
 
 // ---------------------------------------------------------------- UI chrome

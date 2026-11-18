@@ -30,6 +30,11 @@
   text-align: center;
 }
 
+.start-button .spin { display: none; width: 14px; height: 14px; margin-left: 8px; border-radius: 50%;
+  border: 2px solid rgba(255,255,255,0.4); border-top-color: #fff; animation: start-spin 0.7s linear infinite; vertical-align: middle; }
+.start-button.loading .spin { display: inline-block; }
+.start-button:disabled { cursor: progress; opacity: 0.85; }
+@keyframes start-spin { to { transform: rotate(360deg); } }
 .start-button {
   background-color: #d93900;
   color: #ffffff;
