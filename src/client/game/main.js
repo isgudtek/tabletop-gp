@@ -547,7 +547,9 @@ lockCss.textContent = `
 #lock-overlay, #tip-overlay { position: fixed; z-index: 11; display: none; flex-direction: column; align-items: center; gap: 6px; pointer-events: none;
   transform: translate(-50%, -50%); padding: 18px 26px; border-radius: 18px; background: transparent;
   border: 3px solid #ffd400; box-shadow: 0 0 24px rgba(255,212,0,0.35); text-align: center; }
-#tip-overlay { max-width: 80vw; }
+#tip-overlay { max-width: 80vw; border: none; box-shadow: none; animation: tip-blink 1s steps(1, end) infinite; }
+@keyframes tip-blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #tip-overlay { animation: none; } }
 #lock-overlay svg { width: clamp(64px, 14vmin, 120px); height: auto; filter: drop-shadow(0 0 12px rgba(255,212,0,0.45)); }
 #lock-overlay b, #tip-overlay b { font: 400 clamp(16px, 3.4vmin, 26px) 'GP Pixel', monospace; color: #ffd400; letter-spacing: .08em; text-shadow: 0 2px 6px #000, 0 0 3px #000; }
 #lock-overlay span, #tip-overlay span { font: 700 clamp(11px, 2vmin, 14px) monospace; color: #fff; max-width: 60vw; text-shadow: 0 1px 4px #000, 0 0 3px #000; }`;
