@@ -24,6 +24,11 @@
   text-align: center;
 }
 
+.today { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.today[hidden] { display: none; }
+.today .kicker { color: #ff6a33; font: 700 11px monospace; letter-spacing: .2em; }
+.today .shape { width: 150px; height: 150px; object-fit: contain; border-radius: 12px; background: #0b0d14; }
+.today .circuit-name { color: #ffffff; font: 700 15px monospace; text-align: center; }
 .subtitle {
   color: #9aa4b2;
   font-size: 1em;
