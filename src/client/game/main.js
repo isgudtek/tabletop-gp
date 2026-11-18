@@ -527,24 +527,51 @@ lockEl.innerHTML = `<svg viewBox="0 0 64 64" aria-hidden="true"><rect x="12" y="
   <path d="M20 28v-8a12 12 0 0 1 24 0v8" fill="none" stroke="#ffd400" stroke-width="6" stroke-linecap="round"/>
   <circle cx="32" cy="41" r="4.5" fill="#1a1405"/><rect x="30" y="43" width="4" height="8" rx="2" fill="#1a1405"/></svg>
   <b>LOCKED</b><span></span>`;
+// Tip over the track while the preview runs: same look as the lock, text rotates every few seconds.
+const TIPS = [
+  () => (compactQ.matches ? 'Tap the camera icon to switch camera' : 'Press C to switch camera'),
+  () => 'Come back every day for new circuits',
+  () => 'Visit the garage to change your car',
+];
+const tipEl = document.createElement('div');
+tipEl.id = 'tip-overlay';
+tipEl.innerHTML = '<b>TIP</b><span></span>';
+let tipIndex = 0;
+let tipTimer = 0;
+function tipStep() {
+  tipIndex = (tipIndex + 1) % TIPS.length;
+  tipEl.querySelector('span').textContent = TIPS[tipIndex]();
+}
 const lockCss = document.createElement('style');
 lockCss.textContent = `
-#lock-overlay { position: fixed; z-index: 11; display: none; flex-direction: column; align-items: center; gap: 6px; pointer-events: none;
+#lock-overlay, #tip-overlay { position: fixed; z-index: 11; display: none; flex-direction: column; align-items: center; gap: 6px; pointer-events: none;
   transform: translate(-50%, -50%); padding: 18px 26px; border-radius: 18px; background: transparent;
   border: 3px solid #ffd400; box-shadow: 0 0 24px rgba(255,212,0,0.35); text-align: center; }
+#tip-overlay { max-width: 80vw; }
 #lock-overlay svg { width: clamp(64px, 14vmin, 120px); height: auto; filter: drop-shadow(0 0 12px rgba(255,212,0,0.45)); }
-#lock-overlay b { font: 400 clamp(16px, 3.4vmin, 26px) 'GP Pixel', monospace; color: #ffd400; letter-spacing: .08em; text-shadow: 0 2px 6px #000, 0 0 3px #000; }
-#lock-overlay span { font: 700 clamp(11px, 2vmin, 14px) monospace; color: #fff; max-width: 60vw; text-shadow: 0 1px 4px #000, 0 0 3px #000; }`;
+#lock-overlay b, #tip-overlay b { font: 400 clamp(16px, 3.4vmin, 26px) 'GP Pixel', monospace; color: #ffd400; letter-spacing: .08em; text-shadow: 0 2px 6px #000, 0 0 3px #000; }
+#lock-overlay span, #tip-overlay span { font: 700 clamp(11px, 2vmin, 14px) monospace; color: #fff; max-width: 60vw; text-shadow: 0 1px 4px #000, 0 0 3px #000; }`;
 document.head.appendChild(lockCss);
 document.body.appendChild(lockEl);
+document.body.appendChild(tipEl);
 function updateLock() {
-  const show = phase === 'menu' && !isOpen(activeIndex) && pendingIndex < 0;
-  lockEl.style.display = show ? 'flex' : 'none';
-  if (!show) return;
+  const locked = phase === 'menu' && !isOpen(activeIndex) && pendingIndex < 0;
+  const tipping = phase === 'menu' && previewOn && isOpen(activeIndex) && pendingIndex < 0;
+  lockEl.style.display = locked ? 'flex' : 'none';
+  tipEl.style.display = tipping ? 'flex' : 'none';
+  if (tipping && !tipTimer) {
+    tipEl.querySelector('span').textContent = TIPS[tipIndex]();
+    tipTimer = setInterval(tipStep, 4000);
+  } else if (!tipping && tipTimer) {
+    clearInterval(tipTimer);
+    tipTimer = 0;
+  }
+  if (!locked && !tipping) return;
+  const el = locked ? lockEl : tipEl;
   const safe = home.safe ?? { x: 0, y: 0, w: window.innerWidth, h: window.innerHeight };
-  lockEl.style.left = `${Math.round(safe.x + safe.w / 2)}px`;
-  lockEl.style.top = `${Math.round(safe.y + safe.h / 2)}px`;
-  lockEl.querySelector('span').textContent = lockText(activeIndex);
+  el.style.left = `${Math.round(safe.x + safe.w / 2)}px`;
+  el.style.top = `${Math.round(safe.y + safe.h / 2)}px`;
+  if (locked) lockEl.querySelector('span').textContent = lockText(activeIndex);
 }
 
 function unlockMessage() {

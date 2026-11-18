@@ -157,7 +157,7 @@ const STYLE = `
 #title .circuit { display: grid; grid-template-columns: 30px 1fr 30px; align-items: center; gap: 6px; }
 #title .circuit .arrow { height: 54px; padding: 0; font-size: 13px; }
 #title .pv { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px; line-height: 1.2; }
-#title .pv canvas { width: 118px; height: 118px; border-radius: 8px; background: #0a0d12; display: block; }
+#title .pv canvas { width: 88px; height: 88px; border-radius: 8px; background: #0a0d12; display: block; }
 #title .pv .name { font: 700 12px monospace; color: #e8e2f5; text-align: center; }
 #title .pv .all { font: 600 9px monospace; letter-spacing: .18em; color: #8f86a8; }
 #title .sec { display: grid; grid-template-columns: 46px 1fr; align-items: center; gap: 8px; }
@@ -219,7 +219,7 @@ const STYLE = `
   #title .card { width: 100%; box-sizing: border-box; max-height: 70vh; border-radius: 16px 16px 0 0; padding: 12px 12px 10px;
     padding-bottom: max(10px, env(safe-area-inset-bottom)); gap: 8px; }
   #title h1 { font-size: 21px; }
-  #title .pv canvas { width: 84px; height: 84px; }
+  #title .pv canvas { width: 63px; height: 63px; }
   #title .circuit .arrow { height: 44px; }
   #title button { min-height: 36px; } /* finger-sized */
   #title .foot .keys { display: none; }
@@ -292,7 +292,6 @@ export function mountTitle(actions, drawPreview, circuits, garage) {
   // the race rules; your car; START; then on phones the leaderboard.
   root.innerHTML = `
     <div class="card">
-      <div class="brand"><h1>TABLETOP GP</h1><span class="kicker">Midnight circuit</span></div>
       <div class="circuit">
         <button class="arrow" data-act="prev" aria-label="Previous circuit">&#9664;</button>
         <button class="pv" data-act="choose" aria-label="All circuits">
