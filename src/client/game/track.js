@@ -99,18 +99,18 @@ function kerbTexture() {
 }
 
 /**
- * Sponsor boards: invented brands (no real trademarks), each a small canvas logo. Drawn once per track build.
+ * Sponsor boards: Reddit-themed made-up brands (no real trademarks), each a small canvas logo. Drawn once per track build.
  * [name, background, text colour, accent colour, tagline]
  */
 const SPONSORS = [
-  ['GHOUL OIL', '#141414', '#ffb000', '#ff5a00', 'MOTOR OIL'],
-  ['CRYPT COLA', '#b3121b', '#ffffff', '#ffd6d9', 'ICE COLD'],
-  ['HEX FUEL', '#0e3d2b', '#7dffb2', '#1fbf6b', 'RACING FUEL'],
-  ['PHANTOM', '#f2f2f2', '#16161a', '#7c3aed', 'TYRES'],
-  ['BANSHEE', '#1b1840', '#c4b5fd', '#8b5cf6', 'BRAKES'],
-  ['MIDNIGHT', '#0b1830', '#e2ecff', '#3b82f6', 'MOTORS'],
-  ['GRAVE', '#2b2b2b', '#f5f5f5', '#a3a3a3', 'SPARK PLUGS'],
-  ['PUMPKIN', '#ff7a00', '#1a0f00', '#3a2100', 'ENERGY'],
+  ['SNOO OIL', '#141414', '#ff6a33', '#ff4500', 'MOTOR OIL'],
+  ['KARMA COLA', '#ff4500', '#ffffff', '#ffd6c2', 'ICE COLD'],
+  ['UPVOTE FUEL', '#0e3d2b', '#7dffb2', '#1fbf6b', 'RACING FUEL'],
+  ['r/TYRES', '#f2f2f2', '#16161a', '#ff4500', 'GRIP'],
+  ['AUTOMOD', '#1b1840', '#c4b5fd', '#8b5cf6', 'BRAKES'],
+  ['FRONT PAGE', '#0b1830', '#e2ecff', '#3b82f6', 'MOTORS'],
+  ['GOLD', '#2b2300', '#ffd400', '#b8860b', 'SPARK PLUGS'],
+  ['AMA ENERGY', '#ff7a00', '#1a0f00', '#3a2100', 'ASK ME ANYTHING'],
 ];
 function sponsorTexture([name, bg, fg, accent, tag]) {
   const c = document.createElement('canvas');
@@ -139,10 +139,10 @@ function sponsorTexture([name, bg, fg, accent, tag]) {
   t.anisotropy = 4;
   return t;
 }
-// Kiroween billboards (the hackathon's own artwork, in public/sponsors/). Loaded once, shared by every track.
+// Reddit billboards (public/sponsors/): Snoo and the game's name. Loaded once, shared by every track.
 const BILLBOARDS = {
-  square: { file: 'sponsors/kiroween-square.png', w: 0.12, h: 0.12 },
-  wide: { file: 'sponsors/kiroween-wide.png', w: 0.22, h: 0.11 },
+  square: { file: 'sponsors/reddit-square.png', w: 0.12, h: 0.12 },
+  wide: { file: 'sponsors/reddit-wide.png', w: 0.22, h: 0.11 },
 };
 const billboardTex = {};
 function billboardTexture(kind) {
@@ -158,7 +158,7 @@ function billboardTexture(kind) {
 const BILLBOARD_COUNT = 4; // square boards beside the track
 const BILLBOARD_POST = 0.05; // m of post under the panel
 const BILLBOARD_LEAN = 0.35; // rad the panel leans back, so it reads from above
-const BANNER_COUNT = 6; // KIROWEEN arches across the track
+const BANNER_COUNT = 6; // Reddit banner arches across the track
 const BANNER_GAP = 0.08; // share of a lap between two arches, at least
 const BANNER_CLEAR = 0.05; // m from the deck to the banner's lower edge: the cars pass under
 const BANNER_W = 2 * HALF_W + 0.03; // m: spans the deck
@@ -584,7 +584,7 @@ export function createTrack({ tableY, vmax, points, quality = 'medium' }) {
   }
   const sponsorCount = boards;
 
-  // Kiroween billboards on posts beside the track, spread around the lap, square and wide in turn.
+  // Reddit billboards on posts beside the track, spread around the lap, square and wide in turn.
   const frameMat = new THREE.MeshStandardMaterial({ color: 0x15161a, roughness: 0.7 });
   const postMat = new THREE.MeshStandardMaterial({ color: 0x6b7078, roughness: 0.5, metalness: 0.3 });
   const postGeo = new THREE.CylinderGeometry(0.0025, 0.0025, 1, 6);
@@ -654,7 +654,7 @@ export function createTrack({ tableY, vmax, points, quality = 'medium' }) {
   }
   const billboardCount = billboards;
 
-  // Wide Kiroween banners across the track, on two posts like the start gantry but lower. Straight stretches only,
+  // Wide Reddit banners across the track, on two posts like the start gantry but lower. Straight stretches only,
   // away from the start line and bridges, and where nothing else runs close enough to hit a post.
   const bannerMat = new THREE.MeshStandardMaterial({ map: billboardTexture('wide'), emissiveMap: billboardTexture('wide'), emissive: 0xffffff, emissiveIntensity: 0.4, roughness: 0.55 });
   const bannerGeo = new THREE.PlaneGeometry(BANNER_W, BANNER_H);

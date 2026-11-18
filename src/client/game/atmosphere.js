@@ -190,12 +190,12 @@ function stone() {
 }
 
 /** A gothic gate across the track at the start line, with two lanterns. */
-// The start/finish gantry: violet like the KIROWEEN arches, sponsored by the square Kiroween artwork.
+// The start/finish gantry: violet, sponsored by the square Reddit artwork.
 const gantryMat = new THREE.MeshStandardMaterial({ color: 0xb46bff, emissive: 0xb46bff, emissiveIntensity: 1.1, roughness: 0.35 });
 let gantryFace = null;
 function gantrySponsor() {
   if (!gantryFace) {
-    const t = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}sponsors/kiroween-square.png`);
+    const t = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}sponsors/reddit-square.png`);
     t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 4;
     gantryFace = new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: 0.45, roughness: 0.55 });
@@ -221,7 +221,7 @@ function gantry(track, tableY) {
   const beam = new THREE.Mesh(G.beam, gantryMat);
   beam.position.set(0, 0.26, 0);
   g.add(beam);
-  // The square Kiroween panel hangs from the beam over the line, readable from both directions.
+  // The square Reddit panel hangs from the beam over the line, readable from both directions.
   const frame = new THREE.Mesh(new THREE.BoxGeometry(GANTRY_PANEL + 0.008, GANTRY_PANEL + 0.008, 0.004), gantryMat);
   frame.position.set(0, 0.26 - 0.006 - GANTRY_PANEL / 2, 0);
   g.add(frame);
