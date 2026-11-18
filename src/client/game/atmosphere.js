@@ -326,6 +326,31 @@ export class Atmosphere {
     this.grass.rotation.x = -Math.PI / 2;
     this.grass.receiveShadow = true;
     scene.add(this.grass);
+    // A plain room around the circuit: four pastel walls and a ceiling. The walls are drawn from both sides.
+    this.room = new THREE.Group();
+    const ROOM_HALF = 6; // m from the centre to each wall
+    const ROOM_H = 4; // m, floor to ceiling
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0xf7d9e8, roughness: 0.95, side: THREE.DoubleSide });
+    const ceilMat = new THREE.MeshStandardMaterial({ color: 0xfdf8e8, roughness: 0.95, side: THREE.DoubleSide });
+    const wallGeo = new THREE.PlaneGeometry(ROOM_HALF * 2, ROOM_H);
+    const walls = [
+      [0, ROOM_H / 2, -ROOM_HALF, 0],
+      [0, ROOM_H / 2, ROOM_HALF, Math.PI],
+      [-ROOM_HALF, ROOM_H / 2, 0, Math.PI / 2],
+      [ROOM_HALF, ROOM_H / 2, 0, -Math.PI / 2],
+    ];
+    for (const [x, y, z, ry] of walls) {
+      const w = new THREE.Mesh(wallGeo, wallMat);
+      w.position.set(x, y, z);
+      w.rotation.y = ry;
+      w.receiveShadow = true;
+      this.room.add(w);
+    }
+    const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_HALF * 2, ROOM_HALF * 2), ceilMat);
+    ceiling.position.set(0, ROOM_H, 0);
+    ceiling.rotation.x = Math.PI / 2;
+    this.room.add(ceiling);
+    scene.add(this.room);
     this.sunDisc.visible = this.sunHalo.visible = false;
     this.bolt = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0xe6fbff, transparent: true, opacity: 0, fog: false, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
     this.bolt.visible = false;
@@ -421,6 +446,7 @@ export class Atmosphere {
     const sx = (x1 - x0 + 0.2) * 1.1;
     const sz = (z1 - z0 + 0.2) * 1.1;
     this.grass.position.set((x0 + x1) / 2, tableY - 0.002, (z0 + z1) / 2);
+    this.room.position.set(c.x, 0, c.z); // the room is centred on the circuit
     // The sun: 30 m away in the direction of the daylight, so it stays put in the sky and the camera sees it when it looks that way.
     const sunDir = new THREE.Vector3(-1.2, 3.2, 1.6).normalize();
     this.sunDisc.position.copy(c).addScaledVector(sunDir, 30);
