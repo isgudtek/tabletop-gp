@@ -12,7 +12,7 @@ const HZ = 0.825;
 // Night and day palettes: sky/background, fog, moon, ambient, floor tint.
 const PALETTE = {
   night: { bg: 0x243047, fog: 0.05, moon: 0xbcc8ff, moonI: 2.6, hemiSky: 0x7f93bf, hemiGround: 0x22202a, hemiI: 1.9, floor: 0xffffff, rim: 1 },
-  day: { bg: 0xb4d6ee, fog: 0.02, moon: 0xfff6e6, moonI: 3.4, hemiSky: 0xeef5ff, hemiGround: 0xa89c84, hemiI: 2.6, floor: 0xffffff, rim: 0.2 },
+  day: { bg: 0x2f7fe0, fog: 0.012, moon: 0xfff6e6, moonI: 3.4, hemiSky: 0xbfdcff, hemiGround: 0xa89c84, hemiI: 2.6, floor: 0xffffff, rim: 0.2 },
   // Haunted: teal moonlight through smoke, like a horror-film churchyard. By day, a cold misty overcast.
   hauntedNight: { bg: 0x10292a, fog: 0.11, moon: 0xa6eadf, moonI: 2.3, hemiSky: 0x2e6a66, hemiGround: 0x070d0a, hemiI: 1.25, floor: 0xffffff, rim: 1.1 },
   hauntedDay: { bg: 0x587a77, fog: 0.075, moon: 0xdcf2ee, moonI: 2.6, hemiSky: 0xa7c6c1, hemiGround: 0x333d31, hemiI: 1.9, floor: 0xffffff, rim: 0.5 },
@@ -314,12 +314,13 @@ export class Atmosphere {
     this.moonHalo.material.fog = false;
     this.moonDisc.visible = this.moonHalo.visible = false;
     scene.add(this.moonDisc, this.moonHalo);
-    // The sun, by day only: it sits where the daylight comes from, like the moon does at night.
-    this.sunDisc = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 12), new THREE.MeshBasicMaterial({ color: 0xfff1a8, fog: false, depthTest: false }));
+    // The sun, by day only: a fixed point in the sky, in the direction the daylight comes from (see setTrack).
+    this.sunDisc = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 12), new THREE.MeshBasicMaterial({ color: 0xfff1a8, fog: false }));
     this.sunHalo = sprite(glowTex, 0xffd36b, 1, 0.7);
     this.sunHalo.material.fog = false;
-    this.sunHalo.material.depthTest = false;
-    this.sunDisc.renderOrder = this.sunHalo.renderOrder = 999;
+    this.sunDisc.scale.setScalar(2.4);
+    this.sunHalo.scale.setScalar(7);
+    scene.add(this.sunDisc, this.sunHalo);
     // A grass square under the circuit, on the table top. Sized and placed in setTrack().
     this.grass = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ color: 0x0a6b36, roughness: 0.95 }));
     this.grass.rotation.x = -Math.PI / 2;
@@ -418,19 +419,11 @@ export class Atmosphere {
     }
     const size = Math.max(x1 - x0, z1 - z0) + 0.2;
     this.grass.position.set((x0 + x1) / 2, tableY - 0.002, (z0 + z1) / 2);
+    // The sun: 30 m away in the direction of the daylight, so it stays put in the sky and the camera sees it when it looks that way.
+    const sunDir = new THREE.Vector3(-1.2, 3.2, 1.6).normalize();
+    this.sunDisc.position.copy(c).addScaledVector(sunDir, 30);
+    this.sunHalo.position.copy(this.sunDisc.position);
     this.grass.scale.set(size, size, 1);
-  }
-
-  /**
-   * The sun hangs in the upper right of the view, fixed to the camera, so it is in frame from every camera angle. It is
-   * drawn on top of the track and is only shown by day.
-   */
-  attachSun(camera) {
-    camera.add(this.sunDisc, this.sunHalo);
-    this.sunDisc.scale.setScalar(0.1);
-    this.sunHalo.scale.setScalar(0.9);
-    this.sunDisc.position.set(0.6, 1.3, -3);
-    this.sunHalo.position.set(0.6, 1.3, -3);
   }
 
   /** Haunted mode on or off: the teal smoky churchyard look, or the normal palette. */
