@@ -322,7 +322,7 @@ export class Atmosphere {
     this.sunHalo.scale.setScalar(7);
     scene.add(this.sunDisc, this.sunHalo);
     // A grass square under the circuit, on the table top. Sized and placed in setTrack().
-    this.grass = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ color: 0x0a6b36, roughness: 0.95 }));
+    this.grass = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ color: 0x07502a, roughness: 0.95 }));
     this.grass.rotation.x = -Math.PI / 2;
     this.grass.receiveShadow = true;
     scene.add(this.grass);
@@ -417,13 +417,15 @@ export class Atmosphere {
       x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x);
       z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z);
     }
-    const size = Math.max(x1 - x0, z1 - z0) + 0.2;
+    // Each side 5% out from the circuit's extent, so the square grows 10% in each direction.
+    const sx = (x1 - x0 + 0.2) * 1.1;
+    const sz = (z1 - z0 + 0.2) * 1.1;
     this.grass.position.set((x0 + x1) / 2, tableY - 0.002, (z0 + z1) / 2);
     // The sun: 30 m away in the direction of the daylight, so it stays put in the sky and the camera sees it when it looks that way.
     const sunDir = new THREE.Vector3(-1.2, 3.2, 1.6).normalize();
     this.sunDisc.position.copy(c).addScaledVector(sunDir, 30);
     this.sunHalo.position.copy(this.sunDisc.position);
-    this.grass.scale.set(size, size, 1);
+    this.grass.scale.set(sx, sz, 1);
   }
 
   /** Haunted mode on or off: the teal smoky churchyard look, or the normal palette. */
