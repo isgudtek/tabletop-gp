@@ -49,6 +49,7 @@ const rig = new THREE.Group(); // camera rig: the free orbit and the spectator v
 rig.add(camera);
 scene.add(rig);
 const atmos = new Atmosphere(scene);
+atmos.attachSun(camera);
 
 function resetRig() {
   rig.position.set(0, 0, 0);
@@ -975,7 +976,8 @@ function startRace() {
   race.start();
 }
 
-let dayMode = false;
+let dayMode = true; // day is the default: the title screens open in daylight
+atmos.setDay(dayMode);
 function toggleDay() {
   dayMode = !dayMode;
   atmos.setDay(dayMode);

@@ -314,6 +314,13 @@ export class Atmosphere {
     this.moonHalo.material.fog = false;
     this.moonDisc.visible = this.moonHalo.visible = false;
     scene.add(this.moonDisc, this.moonHalo);
+    // The sun, by day only: it sits where the daylight comes from, like the moon does at night.
+    this.sunDisc = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 12), new THREE.MeshBasicMaterial({ color: 0xfff1a8, fog: false, depthTest: false }));
+    this.sunHalo = sprite(glowTex, 0xffd36b, 1, 0.7);
+    this.sunHalo.material.fog = false;
+    this.sunHalo.material.depthTest = false;
+    this.sunDisc.renderOrder = this.sunHalo.renderOrder = 999;
+    this.sunDisc.visible = this.sunHalo.visible = false;
     this.bolt = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0xe6fbff, transparent: true, opacity: 0, fog: false, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
     this.bolt.visible = false;
     scene.add(this.bolt);
@@ -399,6 +406,18 @@ export class Atmosphere {
     this.sky.position.set(c.x, tableY, c.z);
   }
 
+  /**
+   * The sun hangs in the upper right of the view, fixed to the camera, so it is in frame from every camera angle. It is
+   * drawn on top of the track and is only shown by day.
+   */
+  attachSun(camera) {
+    camera.add(this.sunDisc, this.sunHalo);
+    this.sunDisc.scale.setScalar(0.1);
+    this.sunHalo.scale.setScalar(0.9);
+    this.sunDisc.position.set(0.6, 0.75, -3);
+    this.sunHalo.position.set(0.6, 0.75, -3);
+  }
+
   /** Haunted mode on or off: the teal smoky churchyard look, or the normal palette. */
   setHaunted(on) {
     this.haunted = on;
@@ -446,6 +465,7 @@ export class Atmosphere {
     this.hemi.intensity = p.hemiI;
     this.baseHemi = p.hemiI;
     if (this.moonDisc) this.moonDisc.visible = this.moonHalo.visible = this.haunted && !on;
+    if (this.sunDisc) this.sunDisc.visible = this.sunHalo.visible = on && !this.haunted; // the sun: day only, not in the storm
     this.floor.material.color.setHex(p.floor);
     this.rimScale = p.rim;
     if (this.scene.background) this.scene.background.setHex(p.bg);
