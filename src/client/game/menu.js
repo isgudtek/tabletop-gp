@@ -433,10 +433,10 @@ export function mountTitle(actions, drawPreview, circuits, garage) {
         drawnIndex = s.index;
       }
       q('.name').textContent = s.name;
-      // Tiles: the active circuit, open ones, and locked ones with the day they open (the next one says TOMORROW).
+      // Tiles: today's track and Figure-8 are open; every other track is locked and says when its day comes round.
       const u = s.unlock;
       thumbs.forEach((t, i) => {
-        const locked = i >= u.count;
+        const locked = !u.open[i];
         const state = i === s.index ? 'active' : 'idle';
         if (t.state !== state) {
           drawPreview(t.cv, i, state);
@@ -444,15 +444,15 @@ export function mountTitle(actions, drawPreview, circuits, garage) {
         }
         t.b.classList.toggle('on', i === s.index);
         t.b.classList.toggle('locked', locked);
-        t.b.classList.toggle('next', locked && i === u.count);
-        t.b.title = locked ? `${circuits[i].name}: locked (preview only)` : circuits[i].name;
-        const days = i - u.count + (u.playedToday ? 1 : 0);
-        t.day.textContent = !locked ? '' : `\u{1F512} ${days === 0 ? 'TODAY' : days === 1 ? 'TOMORROW' : `DAY +${days}`}`;
+        t.b.classList.toggle('next', !locked && u.days[i] === 0);
+        t.b.title = locked ? `${circuits[i].name}: opens on its day` : circuits[i].name;
+        const d = u.days[i];
+        t.day.textContent = !locked ? (d === 0 ? 'TODAY' : '') : `\u{1F512} ${d == null ? 'LOCKED' : d === 1 ? 'TOMORROW' : `IN ${d} DAYS`}`;
       });
       chooserSub.innerHTML = '';
       const open = document.createElement('b');
-      open.textContent = `${u.count}/${u.total}`;
-      chooserSub.append(open, document.createTextNode(` circuits open. ${u.message}`));
+      open.textContent = `${u.openCount}/${u.total}`;
+      chooserSub.append(open, document.createTextNode(` open today. ${u.message}`));
       const play = s.mode === 'TT' ? 'solo' : 'ai';
       for (const b of groupButtons('play')) b.classList.toggle('on', b.dataset.value === play);
       q('.rival-sec').style.display = play === 'ai' ? '' : 'none'; // the rival only exists against the AI
@@ -502,7 +502,7 @@ export function mountBoard(onScope) {
   wrap.innerHTML = `
     <div class="bhead"><h2>LEADERBOARD</h2><span class="kicker">Best laps</span></div>
     <div class="stats">
-      <div class="stat"><b class="v-next">-</b><span>NEXT UNLOCK</span></div>
+      <div class="stat"><b class="v-next">-</b><span>TODAY'S TRACK</span></div>
       <div class="stat"><b class="v-open">1/41</b><span>CIRCUITS</span></div>
     </div>
     <div class="msg"></div>

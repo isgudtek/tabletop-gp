@@ -10,8 +10,9 @@ import {
   isBoardScope,
   isCircuitKey,
   isUnlocked,
+  openCircuits,
+  circuitOfDay,
   newProgress,
-  unlockedCount,
 } from '../../shared/game';
 import type {
   BoardScope,
@@ -66,7 +67,8 @@ function progressResponse(username: string | null, progress: Progress, today: st
     username,
     today,
     progress,
-    unlocked: unlockedCount(progress),
+    todayCircuit: circuitOfDay(today),
+    open: openCircuits(today),
     total: CIRCUIT_KEYS.length,
     earnedToday: earnedToday(progress, today),
   };
@@ -152,7 +154,7 @@ api.post('/finish', async (c) => {
     const now = new Date();
     const today = dayKey(now);
     const before = await readProgress(who.userId);
-    if (!isUnlocked(before, race.circuit)) return c.json(fail('this circuit is still locked'), 403);
+    if (!isUnlocked(before, race.circuit, today)) return c.json(fail('this circuit is not open today'), 403);
 
     // Claim today's unlock. HSETNX is atomic: it returns 1 only for the first race of the day, so two races finishing
     // at the same moment cannot unlock two circuits.

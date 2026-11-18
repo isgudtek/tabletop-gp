@@ -12,7 +12,7 @@ import { RaceController, MODE } from './race.js';
 import { Sparks } from './effects.js';
 import { mountResults, mountTitle, mountBoard } from './menu.js';
 import { fetchProgress, fetchBoard, postFinish } from './leaderboard.js';
-import { CIRCUIT_KEYS } from '../../shared/game.ts';
+import { CIRCUIT_KEYS, daysUntilFeatured } from '../../shared/game.ts';
 import { Recorder, ReplayPlayer, mountReplayUi } from './replay.js';
 import { AI_PROFILES, AiDriver } from './ai.js';
 import { CarLocator } from './locator.js';
@@ -499,25 +499,27 @@ const title = mountTitle(
   { models: CAR_KEYS.map((k) => ({ key: k, name: CAR_MODELS[k].name, stats: CAR_MODELS[k].stats })), canvas: garagePreview.canvas },
 );
 
-// ---------------------------------------------------------------- daily unlocks and the leaderboard
-// The server (src/server/routes/api.ts) keeps each player's unlocked circuits and best laps in Redis. The Classic
-// Figure-8 is free for everyone (day zero). After that the first finished race of each UTC day unlocks the next
-// circuit in CIRCUITS order, for good. Two boards per circuit: today's best laps, and all-time best laps.
+// ---------------------------------------------------------------- track of the day and the leaderboard
+// The server (src/server/routes/api.ts) gives every player the same track of the day, and says which circuits are open
+// today: Figure-8 and that track. Racing on the day stores the track for the player. Other tracks are locked and open
+// again only when the calendar cycles back to them.
 if (CIRCUITS.length !== CIRCUIT_KEYS.length || CIRCUITS.some((c, i) => c.key !== CIRCUIT_KEYS[i])) {
   console.error('CIRCUITS (track.js) and CIRCUIT_KEYS (shared/game.ts) are out of step: unlocks will be wrong.');
 }
 const server = { status: 'loading', profile: null, boards: new Map(), boardAt: new Map(), finishNote: [], scope: 'daily' };
 const boardId = (circuitKey, scope = server.scope) => `${scope}:${circuitKey}`;
-/** Circuits open now. Offline (no Devvit server) everything is open; until the server answers, only the first. */
-const openCount = () => (server.status === 'offline' ? CIRCUITS.length : server.profile ? server.profile.unlocked : 1);
-const isOpen = (i) => i >= 0 && i < openCount();
+/** Keys of the circuits open now. Offline (no Devvit server) everything is open; before the server answers, Figure-8. */
+const openKeys = () => (server.status === 'offline' ? new Set(CIRCUITS.map((c) => c.key)) : new Set(server.profile?.open ?? ['figure8']));
+const openCount = () => openKeys().size;
+const isOpen = (i) => i >= 0 && i < CIRCUITS.length && openKeys().has(CIRCUITS[i].key);
 const playedToday = () => !!server.profile && server.profile.earnedToday;
-/** When locked circuit `i` opens: the next one opens with today's race (or tomorrow if you already raced today). */
+const todayName = () => CIRCUITS.find((c) => c.key === server.profile?.todayCircuit)?.name ?? '';
+/** When locked circuit `i` comes round again. */
 function lockText(i) {
-  if (server.status === 'loading') return 'Loading your progress...';
-  if (!server.profile?.username) return 'Log in to Reddit to save times and unlock circuits';
-  const days = i - openCount() + (playedToday() ? 1 : 0);
-  return days === 0 ? 'Finish a race today to unlock it' : days === 1 ? 'Unlocks tomorrow' : `Unlocks in ${days} days of racing`;
+  if (server.status === 'loading') return 'Loading...';
+  const d = server.profile ? daysUntilFeatured(CIRCUITS[i].key, server.profile.today) : null;
+  if (d == null) return 'Opens on its own day';
+  return d === 1 ? 'Opens tomorrow' : `Opens in ${d} days`;
 }
 
 // Big padlock over a locked circuit on the title screen, centred on the part of the screen the track fills.
@@ -580,10 +582,8 @@ function unlockMessage() {
   if (server.status === 'offline') return 'Offline: every circuit is open.';
   if (server.status === 'loading') return 'Loading your progress...';
   const p = server.profile;
-  if (!p.username) return 'Log in to Reddit to save times and unlock circuits.';
-  if (p.unlocked >= p.total) return 'Every circuit is open.';
-  const next = CIRCUITS[p.unlocked].name;
-  return playedToday() ? `Come back tomorrow to unlock ${next}.` : `Finish a race today to unlock ${next}.`;
+  if (!p.username) return `Today's track is ${todayName()}. Log in to Reddit to save your time.`;
+  return playedToday() ? `Today's track ${todayName()} is unlocked. Come back tomorrow.` : `Race ${todayName()} today to unlock it.`;
 }
 
 const board = mountBoard((scope) => {
@@ -603,7 +603,7 @@ function renderBoard() {
     username: p?.username ?? null,
     unlocked: openCount(),
     total: CIRCUITS.length,
-    nextUnlock: server.status !== 'ready' || openCount() >= CIRCUITS.length ? '' : playedToday() ? 'TOMORROW' : 'TODAY',
+    nextUnlock: server.status !== 'ready' ? '' : playedToday() ? 'UNLOCKED' : 'OPEN',
     message: unlockMessage(),
     circuit: CIRCUITS[activeIndex].name,
     scope: server.scope,
@@ -811,7 +811,13 @@ function refreshMenus() {
     quality: trackQuality,
     playerModel,
     rivalsEnabled: race.mode === MODE.VS,
-    unlock: { count: openCount(), total: CIRCUITS.length, playedToday: playedToday(), message: unlockMessage() },
+    unlock: {
+      open: CIRCUITS.map((_, i) => isOpen(i)),
+      days: CIRCUITS.map((c) => (server.profile ? daysUntilFeatured(c.key, server.profile.today) : null)),
+      openCount: openCount(),
+      total: CIRCUITS.length,
+      message: unlockMessage(),
+    },
     locked: !isOpen(activeIndex),
   };
   title.refresh(s);

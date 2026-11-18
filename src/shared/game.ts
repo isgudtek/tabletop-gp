@@ -1,11 +1,11 @@
 /**
- * Rules shared by the game client and the Devvit server: circuit order, daily unlocks, lap validation,
- * and the API shapes. Pure functions only, so they can be unit-tested and run on either side.
+ * Rules shared by the game client and the Devvit server: circuit order, the track of the day, unlocks, lap checks and
+ * the API shapes. Pure functions only, so they can be unit-tested and run on either side.
  */
 
 /**
- * Every circuit, in unlock order. Must match `CIRCUITS` in src/client/game/track.js (Classic Figure-8 first, then
- * the F1 layouts in circuit-data.js order).
+ * Every circuit, in the order of CIRCUIT_LIST (Classic Figure-8 first, then the F1 layouts in circuit-data.js order).
+ * Must match `CIRCUITS` in src/client/game/track.js.
  */
 export const CIRCUIT_KEYS = [
   'figure8', 'us-2012', 'az-2016', 'es-1991', 'hu-1986', 'ar-1952', 'us-1956', 'pt-1972', 'de-1932', 'it-1953',
@@ -21,21 +21,24 @@ export function isCircuitKey(value: unknown): value is CircuitKey {
   return typeof value === 'string' && (CIRCUIT_KEYS as readonly string[]).includes(value);
 }
 
-/**
- * What the server stores per player. Unlocks are permanent: once a circuit is on the list it stays playable, whatever
- * happens later. There is no streak.
- */
+/** Day zero: the Classic Figure-8 is free for everyone, every day, with no race needed. */
+export const FREE_CIRCUIT: CircuitKey = CIRCUIT_KEYS[0];
+
+/** The day the calendar starts. On this day the track of the day is the first F1 circuit. */
+export const LAUNCH_DAY = '2026-11-17';
+
+/** The calendar cycle: the 40 F1 circuits, one per day. After the last one it starts again at the first. */
+export const CYCLE_KEYS: readonly CircuitKey[] = CIRCUIT_KEYS.slice(1);
+
+/** What the server stores per player. Unlocks are permanent. */
 export type Progress = {
   /** UTC day (YYYY-MM-DD) of the last finished race, or null before the first one. */
   lastDay: string | null;
   /** Distinct UTC days with at least one finished race. */
   daysPlayed: number;
-  /** Circuits this player has unlocked, in the order they were unlocked. Always starts with the free "day zero" circuit. */
+  /** Circuits this player has unlocked, in CIRCUIT_KEYS order. Always contains the free Figure-8. */
   unlocked: CircuitKey[];
 };
-
-/** Day zero: the first circuit is free for everyone, with no race needed. */
-export const FREE_CIRCUIT: CircuitKey = CIRCUIT_KEYS[0];
 
 export function newProgress(): Progress {
   return { lastDay: null, daysPlayed: 0, unlocked: [FREE_CIRCUIT] };
@@ -46,22 +49,47 @@ export function dayKey(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
-/** The next circuit in unlock order that the player does not have yet, or null when they have them all. */
-export function nextCircuit(p: Progress): CircuitKey | null {
-  return CIRCUIT_KEYS.find((k) => !p.unlocked.includes(k)) ?? null;
+/** Days since 1970-01-01 (UTC) for a YYYY-MM-DD key. */
+export function dayNumber(day: string): number {
+  return Math.floor(Date.parse(`${day}T00:00:00Z`) / 86_400_000);
 }
 
 /**
- * Record a finished race on `today`. The first race of each UTC day unlocks the next circuit. More races on the same
- * day change nothing. Missing days costs nothing: nothing is ever taken away.
+ * The track of the day, the same for every player. `offsetDays` shifts the day (used to simulate days passing).
+ */
+export function circuitOfDay(day: string, offsetDays = 0): CircuitKey {
+  const n = dayNumber(day) - dayNumber(LAUNCH_DAY) + offsetDays;
+  const i = ((n % CYCLE_KEYS.length) + CYCLE_KEYS.length) % CYCLE_KEYS.length;
+  return CYCLE_KEYS[i] ?? CYCLE_KEYS[0] ?? FREE_CIRCUIT;
+}
+
+/**
+ * Days from `today` until `key` is the track of the day again (0 = today). Null for Figure-8, which is never in the
+ * cycle, and for anything that would be more than one full cycle away.
+ */
+export function daysUntilFeatured(key: CircuitKey, today: string): number | null {
+  if (key === FREE_CIRCUIT) return null;
+  for (let k = 0; k < CYCLE_KEYS.length; k++) if (circuitOfDay(today, k) === key) return k;
+  return null;
+}
+
+/**
+ * Record a finished race on `today`. The first race of each UTC day unlocks that day's track, for good, and only for
+ * players who race it that day. Later races that day change nothing. A missed day unlocks nothing: that track comes
+ * back when the calendar cycles to it.
  */
 export function applyPlay(p: Progress, today: string): { progress: Progress; newDay: boolean; unlockedCircuit: CircuitKey | null } {
   if (p.lastDay === today) return { progress: p, newDay: false, unlockedCircuit: null };
-  const next = nextCircuit(p);
+  const featured = circuitOfDay(today);
+  const isNew = !p.unlocked.includes(featured);
   return {
-    progress: { lastDay: today, daysPlayed: p.daysPlayed + 1, unlocked: next ? [...p.unlocked, next] : p.unlocked },
+    progress: {
+      lastDay: today,
+      daysPlayed: p.daysPlayed + 1,
+      unlocked: isNew ? [...p.unlocked, featured] : p.unlocked,
+    },
     newDay: true,
-    unlockedCircuit: next,
+    unlockedCircuit: isNew ? featured : null,
   };
 }
 
@@ -69,11 +97,18 @@ export function unlockedCount(p: Progress): number {
   return p.unlocked.length;
 }
 
-export function isUnlocked(p: Progress, key: CircuitKey): boolean {
-  return key === FREE_CIRCUIT || p.unlocked.includes(key);
+/** The circuits open today: Figure-8 (always) and the track of the day (for everyone). */
+export function openCircuits(today: string): CircuitKey[] {
+  const featured = circuitOfDay(today);
+  return featured === FREE_CIRCUIT ? [FREE_CIRCUIT] : [FREE_CIRCUIT, featured];
 }
 
-/** True once today's unlock has been earned (the next one comes tomorrow). */
+/** Playable today: Figure-8, or today's track of the day. Earlier tracks are not open again. */
+export function isUnlocked(_p: Progress, key: CircuitKey, today: string): boolean {
+  return openCircuits(today).includes(key);
+}
+
+/** True once today's track has been earned (the next day's track comes tomorrow). */
 export function earnedToday(p: Progress, today: string): boolean {
   return p.lastDay === today;
 }
@@ -132,14 +167,16 @@ export type Leaderboard = {
 
 export type ProgressResponse = {
   type: 'progress';
-  /** null when the viewer is logged out: they can race the free circuit but nothing is saved. */
+  /** null when the viewer is logged out: they can race Figure-8 but nothing is saved. */
   username: string | null;
   today: string;
+  /** The track of the day, the same for everyone. */
+  todayCircuit: CircuitKey;
   progress: Progress;
-  /** Number of circuits open. */
-  unlocked: number;
+  /** Circuits playable today: Figure-8 and today's track. */
+  open: CircuitKey[];
   total: number;
-  /** True when today's unlock is already earned. */
+  /** True when today's track is already earned. */
   earnedToday: boolean;
 };
 
@@ -159,21 +196,3 @@ export type FinishResponse = {
 };
 
 export type ErrorResponse = { type: 'error'; message: string };
-
-/** Days since 1970-01-01 (UTC) for a YYYY-MM-DD key. */
-export function dayNumber(day: string): number {
-  return Math.floor(Date.parse(`${day}T00:00:00Z`) / 86_400_000);
-}
-
-/**
- * Day zero of the daily circuit: the Classic Figure-8 is featured. Each day after that features the next circuit in
- * CIRCUIT_KEYS order, the same circuit the players unlock that day. After the last one, the order starts again.
- */
-export const LAUNCH_DAY = '2026-11-17';
-
-/** The circuit featured on a UTC day. `offsetDays` shifts the day (used to simulate days passing). */
-export function circuitOfDay(day: string, offsetDays = 0): CircuitKey {
-  const n = dayNumber(day) - dayNumber(LAUNCH_DAY) + offsetDays;
-  const i = ((n % CIRCUIT_KEYS.length) + CIRCUIT_KEYS.length) % CIRCUIT_KEYS.length;
-  return CIRCUIT_KEYS[i] ?? FREE_CIRCUIT;
-}
