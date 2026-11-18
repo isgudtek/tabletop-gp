@@ -863,31 +863,9 @@ let previewSkip = false; // Esc pressed: no preview again until the circuit choi
 let previewCam = 0; // index in PREVIEW_CAMS
 let previewForce = false; // dev hook: run the preview even under automation
 
-const previewBox = document.createElement('div');
-previewBox.id = 'preview-box';
-previewBox.innerHTML = `<button data-pv="exit"><kbd>ESC</kbd> to exit preview</button>
-  <button data-pv="cam"><kbd>C</kbd> press C to change camera <span class="pv-cam"></span></button>`;
-const previewCss = document.createElement('style');
-previewCss.textContent = `
-#preview-box { position: fixed; right: 18px; bottom: 18px; z-index: 30; display: none; flex-direction: column;
-  gap: 6px; padding: 10px 12px; border-radius: 12px; background: rgba(5,6,10,0.78); border: 1px solid rgba(180,140,255,0.35);
-  box-shadow: 0 0 30px rgba(120,60,255,0.18); font: 700 12px monospace; color: #e8e2f5; }
-#preview-box.on { display: flex; }
-#preview-box button { all: unset; cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 3px 4px; border-radius: 6px; white-space: nowrap; }
-#preview-box button:hover, #preview-box button:focus-visible { background: rgba(92,46,160,0.4); }
-#preview-box kbd { font: 700 10px monospace; min-width: 30px; text-align: center; padding: 3px 5px; border-radius: 5px;
-  border: 1px solid rgba(255,255,255,0.3); background: rgba(255,255,255,0.08); }
-#preview-box .pv-cam { color: #b48cff; letter-spacing: .08em; }`;
-document.head.appendChild(previewCss);
-document.body.appendChild(previewBox);
-const previewCamLabel = previewBox.querySelector('.pv-cam');
-previewBox.querySelector('[data-pv=exit]').addEventListener('click', () => exitPreview());
-previewBox.querySelector('[data-pv=cam]').addEventListener('click', () => cyclePreviewCam());
-
 function setPreviewCam(i) {
   previewCam = i;
-  const [mode, label] = PREVIEW_CAMS[i];
-  previewCamLabel.textContent = `\u00b7 ${label}`;
+  const [mode] = PREVIEW_CAMS[i];
   setFov(BASE_FOV);
   tween = null;
   if (mode === 'chase') chase.init = false;
@@ -906,13 +884,11 @@ function startPreview() {
   player.resetLane();
   player.placeOnTrack(0);
   setPreviewCam(0);
-  previewBox.classList.add('on');
 }
 function stopPreview(glide = true) {
   previewIdle = 0;
   if (!previewOn) return;
   previewOn = false;
-  previewBox.classList.remove('on');
   setFov(BASE_FOV);
   player.resetLane();
   player.placeOnTrack(0);
