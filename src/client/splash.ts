@@ -23,5 +23,13 @@ function showTodaysCircuit(): void {
   img.alt = name;
   document.getElementById('circuit-name')!.textContent = name;
   box.hidden = false;
+  // The daily post art already carries the logo, the flag and the name: show it alone.
+  const logo = document.querySelector('.logo') as HTMLElement | null;
+  if (logo) logo.hidden = true;
+  (box.querySelector('.kicker') as HTMLElement | null)?.setAttribute('hidden', '');
+  document.getElementById('circuit-name')?.setAttribute('hidden', '');
+  img.style.width = 'min(92vw, 360px)';
+  img.style.height = 'auto';
+  img.style.borderRadius = '0';
 }
 showTodaysCircuit();
