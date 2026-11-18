@@ -329,7 +329,7 @@ export class Atmosphere {
     // A plain room around the circuit: four pastel walls and a ceiling. The walls are drawn from both sides.
     this.room = new THREE.Group();
     const ROOM_HALF = 6; // m from the centre to each wall
-    const ROOM_H = 4; // m, floor to ceiling
+    const ROOM_H = 12; // m, floor to ceiling
     const wallMat = new THREE.MeshStandardMaterial({ color: 0xf7d9e8, roughness: 0.95, side: THREE.DoubleSide });
     const ceilMat = new THREE.MeshStandardMaterial({ color: 0xfdf8e8, roughness: 0.95, side: THREE.DoubleSide });
     const wallGeo = new THREE.PlaneGeometry(ROOM_HALF * 2, ROOM_H);
