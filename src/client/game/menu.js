@@ -1,5 +1,5 @@
 /**
- * Menus: title screen, garage, circuit chooser, online challenges, camera setup bar, results.
+ * Menus: title screen, garage, circuit chooser (with daily unlocks), leaderboard, results.
  */
 
 const BTN_STYLE = {
@@ -40,7 +40,10 @@ export function mountResults(actions) {
   });
   const card = document.createElement('div');
   Object.assign(card.style, {
-    width: '360px',
+    width: 'min(360px, 92vw)',
+    boxSizing: 'border-box',
+    maxHeight: '92vh',
+    overflowY: 'auto',
     padding: '22px',
     borderRadius: '10px',
     background: '#10151d',
@@ -55,6 +58,9 @@ export function mountResults(actions) {
   title.style.font = '700 22px monospace';
   const table = document.createElement('div');
   Object.assign(table.style, { display: 'flex', flexDirection: 'column', gap: '4px', color: '#c9d1dc' });
+  const note = document.createElement('div'); // leaderboard and unlock news, filled in when the server answers
+  Object.assign(note.style, { display: 'none', flexDirection: 'column', gap: '4px', padding: '8px 10px', borderRadius: '8px',
+    background: 'rgba(92,46,160,0.25)', border: '1px solid rgba(180,140,255,0.35)', color: '#efe6ff', font: '600 13px monospace' });
   const buttons = document.createElement('div');
   Object.assign(buttons.style, { display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '6px' });
   const option = (label, fn) => {
@@ -70,17 +76,25 @@ export function mountResults(actions) {
   };
   const againBtn = option('RACE AGAIN', actions.again);
   buttons.append(againBtn, option('EXIT TO MENU', actions.exit));
-  card.append(title, table, buttons);
+  card.append(title, table, note, buttons);
   wrap.appendChild(card);
   document.body.appendChild(wrap);
 
   const fmt = (t) => (t == null ? '--' : `${Math.floor(t / 60)}:${(t % 60).toFixed(3).padStart(6, '0')}`);
   return {
-    /** @param {{ againDisabled?: boolean, againLabel?: string }} [opts] online guests wait for the host's rematch */
-    show(r, circuit, opts = {}) {
-      againBtn.textContent = opts.againLabel || 'RACE AGAIN';
-      againBtn.disabled = !!opts.againDisabled;
-      againBtn.style.opacity = opts.againDisabled ? '0.5' : '1';
+    /** Lines under the times (leaderboard rank, a new circuit). An empty list hides the box. */
+    setNote(lines) {
+      note.replaceChildren(
+        ...lines.map((text) => {
+          const line = document.createElement('div');
+          line.textContent = text;
+          return line;
+        }),
+      );
+      note.style.display = lines.length ? 'flex' : 'none';
+    },
+    show(r, circuit, lines = []) {
+      this.setNote(lines);
       const won = r.winner === 'player';
       title.textContent = r.mode === 'TT' ? 'TIME TRIAL COMPLETE' : won ? 'YOU WIN' : `${r.rivalName} WINS`;
       title.style.color = won || r.mode === 'TT' ? '#58d68d' : '#ff8b82';
@@ -165,41 +179,35 @@ const STYLE = `
 #title .foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 #title .foot button { padding: 5px 9px; min-height: 0; font-size: 10px; color: #8f86a8; }
 #title .foot .keys { font: 600 9px monospace; color: #6f6788; letter-spacing: .04em; }
-#title .lobby-slot:empty { display: none; }
-/* Online panel: on wide screens a card like the main one (#title .card), mirrored on the right. */
-#lobby { flex-direction: column; gap: 9px; font-family: monospace; color: #e8e2f5; }
-#lobby.card { pointer-events: auto; width: 340px; max-height: 96vh; overflow-y: auto; padding: 16px 16px 12px; border-radius: 16px; box-sizing: content-box;
+#title .board-slot:empty { display: none; }
+/* Leaderboard: on wide screens a card like the main one (#title .card), mirrored on the right. */
+#board { flex-direction: column; gap: 9px; font-family: monospace; color: #e8e2f5; }
+#board.card { pointer-events: auto; width: 300px; max-height: 96vh; overflow-y: auto; padding: 16px 16px 12px; border-radius: 16px; box-sizing: content-box;
   background: rgba(12,14,24,0.62); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 1px solid rgba(255,255,255,0.08);
   box-shadow: 0 0 60px rgba(120,60,255,0.16); scrollbar-width: thin; }
-#lobby .lhead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-#lobby h2 { margin: 0; font: 700 22px Georgia, 'Times New Roman', serif; letter-spacing: .12em; color: #f1eaff; text-shadow: 0 0 16px rgba(170,110,255,0.5); white-space: nowrap; }
-#lobby .kicker { font: 600 9px monospace; letter-spacing: .28em; color: #8f86a8; text-transform: uppercase; }
-#lobby .status { font: 600 11px monospace; color: #c9bfe0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-#lobby .status .msg { flex-basis: 100%; color: #a79cc4; font-weight: 500; line-height: 1.4; }
-#lobby .dot { width: 8px; height: 8px; border-radius: 50%; background: #f5a623; box-shadow: 0 0 8px currentColor; color: #f5a623; }
-#lobby .dot.live { background: #58d68d; color: #58d68d; }
-#lobby .dot.down { background: #ff6b5e; color: #ff6b5e; }
-#lobby .list { display: flex; flex-direction: column; gap: 6px; flex: 1; min-height: 0; overflow-y: auto; }
-#lobby .empty { font: 600 11px monospace; color: #a79cc4; padding: 14px 10px; border-radius: 8px; text-align: center; border: 1px dashed rgba(255,255,255,0.14); }
-#lobby .room { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.12); background: rgba(20,22,34,0.8); }
-#lobby .room .info { flex: 1; min-width: 0; line-height: 1.35; }
-#lobby .room .thumb { width: 52px; height: 52px; flex: 0 0 52px; border-radius: 6px; background: #0a0d12; display: block; }
-#lobby.docked .room .thumb { width: 44px; height: 44px; flex-basis: 44px; }
-#lobby .room .rt { font: 700 12px monospace; color: #e8e2f5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#lobby .room .code { font-weight: 600; color: #8f86a8; font-size: 10px; }
-#lobby .room .rs { font: 600 10px monospace; color: #a79cc4; }
-#lobby button { font: 700 11px monospace; letter-spacing: .03em; padding: 7px 10px; border-radius: 8px; cursor: pointer; min-height: 32px;
-  border: 1px solid rgba(255,255,255,0.12); background: rgba(20,22,34,0.8); color: #d8d0ea; transition: background .15s, border-color .15s; }
-#lobby button:hover { border-color: rgba(190,140,255,0.6); }
-#lobby button.on { background: rgba(92,46,160,0.6); border-color: #b48cff; color: #fff; }
-#lobby button:disabled { opacity: .45; cursor: default; }
-#lobby .create { font-size: 14px; padding: 12px; letter-spacing: .14em; background: linear-gradient(180deg,#5c2ea0,#3d1d6e); border-color: #b48cff; color: #fff; }
-#lobby .create.closing { background: rgba(20,22,34,0.85); border-color: rgba(255,139,130,0.6); color: #ffb4ad; }
-#lobby .hint { font: 600 9px monospace; color: #6f6788; line-height: 1.5; letter-spacing: .02em; }
-/* Phones: inside the main card, no card chrome of its own. */
-#lobby.docked { gap: 7px; }
-#lobby.docked .lhead, #lobby.docked .hint { display: none; }
-#lobby.docked .list { max-height: 30vh; }
+#board .bhead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+#board h2 { margin: 0; font: 700 20px Georgia, 'Times New Roman', serif; letter-spacing: .12em; color: #f1eaff; text-shadow: 0 0 16px rgba(170,110,255,0.5); white-space: nowrap; }
+#board .kicker { font: 600 9px monospace; letter-spacing: .28em; color: #8f86a8; text-transform: uppercase; }
+#board .stats { display: flex; gap: 6px; }
+#board .stat { flex: 1; padding: 7px 8px; border-radius: 8px; background: rgba(20,22,34,0.8); border: 1px solid rgba(255,255,255,0.1); }
+#board .stat b { display: block; font: 700 16px monospace; color: #ffd400; }
+#board .stat span { font: 600 9px monospace; letter-spacing: .14em; color: #a79cc4; }
+#board .msg { font: 600 11px monospace; color: #c9bfe0; line-height: 1.45; }
+#board .circ { font: 700 11px monospace; letter-spacing: .1em; color: #b48cff; }
+#board .rows { display: flex; flex-direction: column; gap: 3px; }
+#board .row { display: grid; grid-template-columns: 26px 1fr auto; gap: 8px; align-items: center; padding: 5px 8px; border-radius: 6px;
+  font: 600 12px monospace; background: rgba(20,22,34,0.6); }
+#board .row .rk { color: #8f86a8; }
+#board .row .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#board .row .tm { color: #58d68d; font-weight: 700; }
+#board .row.me { background: rgba(92,46,160,0.55); border: 1px solid #b48cff; }
+#board .gap { text-align: center; color: #6f6788; font: 700 10px monospace; line-height: 1; }
+#board .empty { font: 600 11px monospace; color: #a79cc4; padding: 12px 10px; border-radius: 8px; text-align: center; border: 1px dashed rgba(255,255,255,0.14); }
+/* Phones: inside the main card, no card chrome of its own, and a shorter list. */
+#board.docked { gap: 7px; }
+#board.docked .bhead { display: none; }
+#board.docked .rows { max-height: 22vh; overflow-y: auto; }
+#board.docked .stat b { font-size: 14px; }
 @media (max-width: 760px) {
   #title { align-items: flex-end; padding: 0; }
   #title .card { width: 100%; box-sizing: border-box; max-height: 70vh; border-radius: 16px 16px 0 0; padding: 12px 12px 10px;
@@ -223,16 +231,28 @@ const STYLE = `
 #garage-pop .gstats .fill { height: 100%; background: linear-gradient(90deg, #7b4bd6, #c49bff); transition: width .3s; }
 #chooser { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; z-index: 30;
   background: rgba(5,6,10,0.7); font-family: monospace; }
-#chooser .box { width: min(640px, 92vw); max-height: 80vh; overflow: auto; padding: 22px; border-radius: 14px;
-  background: rgba(12,14,24,0.92); border: 1px solid rgba(255,255,255,0.08); color: #e8e2f5; }
-#chooser .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+#chooser .box { width: min(720px, 94vw); max-height: min(86vh, 860px); box-sizing: border-box; display: flex; flex-direction: column;
+  padding: clamp(12px, 3vw, 22px); border-radius: 14px; background: rgba(12,14,24,0.92); border: 1px solid rgba(255,255,255,0.08); color: #e8e2f5; }
+#chooser .head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 6px; }
 #chooser h2 { margin: 0; font: 700 16px Georgia, serif; letter-spacing: .12em; }
-#chooser .grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
-#chooser button { padding: 4px; border-radius: 8px; cursor: pointer; line-height: 0;
+#chooser .sub { font: 600 11px monospace; color: #a79cc4; margin-bottom: 12px; line-height: 1.4; }
+#chooser .sub b { color: #ffd400; }
+#chooser .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 6px; overflow-y: auto; min-height: 0;
+  padding-right: 2px; scrollbar-width: thin; }
+#chooser .grid button { position: relative; padding: 4px; border-radius: 8px; cursor: pointer; line-height: 0;
   border: 1px solid rgba(255,255,255,0.1); background: rgba(20,22,34,0.8); color: #d8d0ea; }
-#chooser button:hover { border-color: rgba(190,140,255,0.6); }
-#chooser button.on { background: rgba(92,46,160,0.6); border-color: #b48cff; color: #fff; }
-#chooser .close { padding: 6px 12px; }
+#chooser .grid button canvas { width: 100%; height: auto; aspect-ratio: 1; display: block; border-radius: 6px; }
+#chooser .grid button:hover { border-color: rgba(190,140,255,0.6); }
+#chooser .grid button.on { background: rgba(92,46,160,0.6); border-color: #b48cff; color: #fff; }
+#chooser .grid button.locked { cursor: default; border-style: dashed; }
+#chooser .grid button.locked:hover { border-color: rgba(255,255,255,0.1); }
+#chooser .grid button .day { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); line-height: 1.2; white-space: nowrap;
+  font: 700 10px monospace; letter-spacing: .08em; color: #ffd400; background: rgba(5,6,10,0.85); padding: 3px 6px; border-radius: 5px; }
+#chooser .grid button:not(.locked) .day { display: none; }
+#chooser .grid button.next .day { color: #fff; background: rgba(92,46,160,0.9); }
+#chooser .close { font: 700 12px monospace; padding: 8px 14px; border-radius: 8px; cursor: pointer; background: rgba(20,22,34,0.8); color: #d8d0ea;
+  border: 1px solid rgba(255,255,255,0.12); }
+@media (max-width: 420px) { #chooser .grid { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 5px; } }
 #garage-pop { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; z-index: 30;
   background: rgba(5,6,10,0.7); font-family: monospace; }
 #garage-pop .box { width: min(380px, 92vw); max-height: 88vh; overflow: auto; padding: 22px; border-radius: 14px;
@@ -243,19 +263,10 @@ const STYLE = `
   border: 1px solid rgba(255,255,255,0.12); background: rgba(20,22,34,0.8); color: #d8d0ea; }
 #garage-pop .gcars button.on { background: rgba(92,46,160,0.6); border-color: #b48cff; color: #fff; }
 #garage-pop .close { font: 700 12px monospace; padding: 6px 12px; border-radius: 8px; cursor: pointer; background: rgba(20,22,34,0.8); color: #d8d0ea; border: 1px solid rgba(255,255,255,0.12); }
-#setup-bar { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 8; display: none;
-  flex-direction: column; align-items: center; gap: 8px; padding: 12px 16px; border-radius: 12px;
-  background: rgba(12,14,24,0.75); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
-  border: 1px solid rgba(255,255,255,0.1); font-family: monospace; color: #e8e2f5; }
-#setup-bar .hint { font-size: 11px; color: #a79cc4; text-align: center; }
-#setup-bar .btns { display: flex; gap: 8px; }
-#setup-bar button { font: 700 13px monospace; padding: 10px 14px; border-radius: 8px; cursor: pointer; color: #e8e2f5;
-  border: 1px solid rgba(190,140,255,0.5); background: rgba(20,22,34,0.85); }
-#setup-bar button.ready { background: linear-gradient(180deg,#5c2ea0,#3d1d6e); border-color: #b48cff; letter-spacing: .08em; }
 `;
 
 /**
- * Title screen: circuit, play mode (SOLO / VS AI / ONLINE), rival, rules, car, START. Mobile first: on narrow
+ * Title screen: circuit, play mode (SOLO / VS AI), rival, rules, car, START. Mobile first: on narrow
  * screens it becomes a bottom sheet with finger-sized controls.
  * @param {{ prev, next, pick, scale, setPlay, setRival, setLaps, start, toggleSound }} actions
  * @param {(canvas: HTMLCanvasElement, index: number, state: string) => void} drawPreview
@@ -270,8 +281,8 @@ export function mountTitle(actions, drawPreview, circuits, garage) {
   }
   const root = document.createElement('div');
   root.id = 'title';
-  // Grouped by what goes together: the circuit; how you play (SOLO, VS AI and ONLINE exclude each other, and the
-  // rival only exists for VS AI); the race rules; your car; then START.
+  // Grouped by what goes together: the circuit; how you play (SOLO or VS AI, and the rival only exists for VS AI);
+  // the race rules; your car; START; then on phones the leaderboard.
   root.innerHTML = `
     <div class="card">
       <div class="brand"><h1>TABLETOP GP</h1><span class="kicker">Midnight circuit</span></div>
@@ -287,10 +298,8 @@ export function mountTitle(actions, drawPreview, circuits, garage) {
         <div class="seg" data-group="play">
           <button data-value="solo">SOLO<small>time trial</small></button>
           <button data-value="ai">VS AI<small>rival</small></button>
-          <button data-value="online">ONLINE<small>1v1</small></button>
         </div>
       </div>
-      <div class="lobby-slot"></div>
       <div class="sec rival-sec"><span class="lab">RIVAL</span>
         <div class="seg" data-group="rival">
           <button data-value="rookie">SPECTER<small>rookie</small></button>
@@ -308,6 +317,7 @@ export function mountTitle(actions, drawPreview, circuits, garage) {
       </div>
       <div class="sec"><span class="lab">CAR</span><button class="car" data-act="garage"></button></div>
       <button class="start" data-act="start">START RACE</button>
+      <div class="board-slot"></div>
       <div class="foot"><button data-act="sound"></button><span class="keys">SPACE throttle · C camera · N sky · M sound</span></div>
     </div>`;
   document.body.appendChild(root);
@@ -322,6 +332,7 @@ export function mountTitle(actions, drawPreview, circuits, garage) {
   chooser.id = 'chooser';
   chooser.innerHTML = `<div class="box">
     <div class="head"><h2>CHOOSE A CIRCUIT</h2><button class="close">CLOSE</button></div>
+    <div class="sub"></div>
     <div class="grid"></div></div>`;
   document.body.appendChild(chooser);
   const grid = chooser.querySelector('.grid');
@@ -332,19 +343,19 @@ export function mountTitle(actions, drawPreview, circuits, garage) {
     b.dataset.index = String(i);
     b.title = c.name;
     const cv = document.createElement('canvas');
-    cv.width = cv.height = 96;
-    cv.style.width = cv.style.height = '86px';
-    cv.style.display = 'block';
-    drawPreview(cv, i, 'idle');
-    b.appendChild(cv);
+    cv.width = cv.height = 128;
+    const day = document.createElement('span');
+    day.className = 'day';
+    b.append(cv, day);
     b.addEventListener('click', () => {
+      if (b.classList.contains('locked')) return;
       closeChooser();
       actions.pick(i);
     });
     grid.appendChild(b);
-    return { b, cv };
+    return { b, cv, day, state: '' };
   });
-  let thumbIndex = -1; // circuit whose tile is drawn as active
+  const chooserSub = chooser.querySelector('.sub');
   chooser.querySelector('.close').addEventListener('click', closeChooser);
   chooser.addEventListener('click', (e) => {
     if (e.target === chooser) closeChooser();
@@ -402,25 +413,41 @@ export function mountTitle(actions, drawPreview, circuits, garage) {
   let drawnIndex = -2;
   return {
     el: root,
-    /** On small screens the challenges list sits inside the card, under PLAY. */
-    lobbySlot: q('.lobby-slot'),
+    /** On small screens the leaderboard sits inside the card, under START. */
+    boardSlot: q('.board-slot'),
     show(on) {
       root.style.display = on ? 'flex' : 'none';
     },
-    /** @param {{ index: number, name: string, mode: string, rivalKey: string, laps: number, busy: boolean, muted: boolean, rivalsEnabled: boolean }} s */
+    /**
+     * @param {{ index: number, name: string, mode: string, rivalKey: string, laps: number, busy: boolean, muted: boolean,
+     *   rivalsEnabled: boolean, unlock: { count: number, total: number, playedToday: boolean, message: string } }} s
+     */
     refresh(s) {
       if (drawnIndex !== s.index) {
         drawPreview(preview, s.index);
         drawnIndex = s.index;
       }
       q('.name').textContent = s.name;
-      if (thumbIndex !== s.index) {
-        if (thumbIndex >= 0) drawPreview(thumbs[thumbIndex].cv, thumbIndex, 'idle');
-        drawPreview(thumbs[s.index].cv, s.index, 'active');
-        thumbIndex = s.index;
-      }
-      grid.querySelectorAll('button').forEach((b) => b.classList.toggle('on', Number(b.dataset.index) === s.index));
-      const play = s.online ? 'online' : s.mode === 'TT' ? 'solo' : 'ai';
+      // Tiles: the active circuit, open ones, and locked ones with the day they open (the next one says TOMORROW).
+      const u = s.unlock;
+      thumbs.forEach((t, i) => {
+        const locked = i >= u.count;
+        const state = i === s.index ? 'active' : locked ? 'locked' : 'idle';
+        if (t.state !== state) {
+          drawPreview(t.cv, i, state);
+          t.state = state;
+        }
+        t.b.classList.toggle('on', i === s.index);
+        t.b.classList.toggle('locked', locked);
+        t.b.classList.toggle('next', locked && i === u.count);
+        t.b.title = locked ? `${circuits[i].name}: locked` : circuits[i].name;
+        t.day.textContent = !locked ? '' : i === u.count ? (u.playedToday ? 'TOMORROW' : 'RACE TODAY') : `DAY +${i - u.count + (u.playedToday ? 1 : 0)}`;
+      });
+      chooserSub.innerHTML = '';
+      const open = document.createElement('b');
+      open.textContent = `${u.count}/${u.total}`;
+      chooserSub.append(open, document.createTextNode(` circuits open. ${u.message}`));
+      const play = s.mode === 'TT' ? 'solo' : 'ai';
       for (const b of groupButtons('play')) b.classList.toggle('on', b.dataset.value === play);
       q('.rival-sec').style.display = play === 'ai' ? '' : 'none'; // the rival only exists against the AI
       for (const b of groupButtons('rival')) {
@@ -431,15 +458,10 @@ export function mountTitle(actions, drawPreview, circuits, garage) {
       for (const b of groupButtons('laps')) b.classList.toggle('on', Number(b.dataset.value) === s.laps);
       for (const b of groupButtons('play')) b.disabled = s.busy;
       for (const b of groupButtons('laps')) b.disabled = s.busy;
-      const net = s.net || { role: null, session: false };
-      const startBtn = q('[data-act=start]');
-      startBtn.disabled = s.busy || net.role === 'guest' || (s.online && s.hosting && !net.session);
-      startBtn.textContent = net.role === 'guest' ? 'WAITING FOR THE HOST...' : s.online && s.hosting && !net.session ? 'WAITING FOR AN OPPONENT...' : net.session ? 'START ONLINE RACE' : 'START RACE';
-      // In a session the host's settings rule: the guest cannot change them, and nobody races the AI.
-      const locked = net.role === 'guest' || !!s.hosting; // a guest plays the host's settings; a host's room is declared
-      for (const sel of ['[data-act=prev]', '[data-act=next]', '[data-act=choose]', '[data-act=day]', '[data-act=haunted]']) q(sel).disabled = locked || s.busy;
-      for (const b of groupButtons('laps')) b.disabled = b.disabled || locked;
-      for (const b of groupButtons('rival')) b.disabled = b.disabled || net.session;
+      q('[data-act=start]').disabled = s.busy;
+      for (const sel of ['[data-act=prev]', '[data-act=next]', '[data-act=choose]', '[data-act=day]', '[data-act=haunted]']) q(sel).disabled = s.busy;
+      // One open circuit: the arrows have nowhere to go.
+      for (const sel of ['[data-act=prev]', '[data-act=next]']) q(sel).disabled = s.busy || u.count < 2;
       q('[data-act=sound]').textContent = s.muted ? 'SOUND OFF' : 'SOUND ON';
       q('[data-act=day]').textContent = s.day ? '\u2600 DAY' : '\u263E NIGHT';
       q('[data-act=quality]').textContent = `DETAIL: ${(s.quality || 'medium').toUpperCase()}`;
@@ -450,187 +472,93 @@ export function mountTitle(actions, drawPreview, circuits, garage) {
       q('[data-act=garage]').textContent = `${chosen.name}  \u203A`;
       carButtons.forEach((b) => {
         b.classList.toggle('on', b.dataset.key === s.playerModel);
-        b.disabled = s.busy || !!s.hosting; // your room advertises your car
+        b.disabled = s.busy;
       });
-      q('[data-act=garage]').disabled = !!s.hosting;
       for (const k of ['top', 'accel', 'grip']) statRows[k].style.width = `${chosen.stats[k]}%`;
     },
   };
 }
 
+const fmtLap = (ms) => {
+  const t = ms / 1000;
+  return `${Math.floor(t / 60)}:${(t % 60).toFixed(3).padStart(6, '0')}`;
+};
+
 /**
- * Online panel. On wide screens it is a second card on the right of the title screen, in the same style and width
- * as the main card and mirrored to it. On phones it sits inside the main card under PLAY.
- * Lists open rooms with JOIN (or FULL), and CREATE NEW / CLOSE ROOM.
- * @param {{ create: () => void, closeRoom: () => void, join: (code: string) => void }} actions
+ * Leaderboard panel: your streak and open circuits, then the fastest laps on the circuit on the table. On wide
+ * screens it is a second card on the right of the title screen; on phones it sits inside the main card above START.
  */
-export function mountLobby(actions, drawPreview) {
+export function mountBoard() {
   const wrap = document.createElement('div');
-  wrap.id = 'lobby';
+  wrap.id = 'board';
   wrap.style.display = 'none';
   wrap.innerHTML = `
-    <div class="lhead"><h2>ONLINE 1V1</h2><span class="kicker">Open challenges</span></div>
-    <div class="status"></div>
-    <div class="list"></div>
-    <button type="button" class="create"></button>
-    <div class="hint">Create a room with your settings, or join one: the host's circuit, sky, laps and haunted mode apply.</div>`;
-  document.body.appendChild(wrap);
+    <div class="bhead"><h2>LEADERBOARD</h2><span class="kicker">Best laps</span></div>
+    <div class="stats">
+      <div class="stat"><b class="v-streak">0</b><span>DAY STREAK</span></div>
+      <div class="stat"><b class="v-open">1/41</b><span>CIRCUITS</span></div>
+    </div>
+    <div class="msg"></div>
+    <div class="circ"></div>
+    <div class="rows"></div>`;
   const q = (sel) => wrap.querySelector(sel);
-  const status = q('.status');
-  const list = q('.list');
-  const create = q('.create');
-  create.tabIndex = -1;
-  create.addEventListener('click', () => {
-    if (create.dataset.mode === 'close') actions.closeRoom();
-    else actions.create();
-    create.blur();
-  });
-
-  const CONNECTION = {
-    off: ['connecting...', 'wait'],
-    connecting: ['connecting...', 'wait'],
-    connected: ['live', 'live'],
-    disconnected: ['reconnecting...', 'wait'],
-    suspended: ['offline, retrying', 'down'],
-    failed: ['connection failed', 'down'],
-    closed: ['closed', 'down'],
-    nokey: ['no Ably key', 'down'],
-  };
-
-  const empty = document.createElement('div');
-  empty.className = 'empty';
-  empty.textContent = 'No open challenges. Create one.';
-  list.appendChild(empty);
-  const rowsByCode = new Map();
-  function makeRow(code) {
+  const rows = q('.rows');
+  const row = (e, me) => {
     const el = document.createElement('div');
-    el.className = 'room';
-    const thumb = document.createElement('canvas');
-    thumb.width = thumb.height = 96;
-    thumb.className = 'thumb';
-    const info = document.createElement('div');
-    info.className = 'info';
-    const title = document.createElement('div');
-    title.className = 'rt';
-    const name = document.createElement('span');
-    const tag = document.createElement('span');
-    tag.className = 'code';
-    tag.textContent = `  #${code}`;
-    title.append(name, tag);
-    const sub = document.createElement('div');
-    sub.className = 'rs';
-    info.append(title, sub);
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.tabIndex = -1;
-    btn.addEventListener('click', () => {
-      if (btn.disabled) return;
-      actions.join(code);
-      btn.blur();
-    });
-    el.append(thumb, info, btn);
-    return { el, name, sub, btn, thumb, ci: -1 };
-  }
-
+    el.className = me ? 'row me' : 'row';
+    const rk = document.createElement('span');
+    rk.className = 'rk';
+    rk.textContent = `#${e.rank}`;
+    const nm = document.createElement('span');
+    nm.className = 'nm';
+    nm.textContent = e.username;
+    if (me) el.title = 'You';
+    const tm = document.createElement('span');
+    tm.className = 'tm';
+    tm.textContent = fmtLap(e.lapMs);
+    el.append(rk, nm, tm);
+    return el;
+  };
+  const note = (text) => {
+    const el = document.createElement('div');
+    el.className = 'empty';
+    el.textContent = text;
+    return el;
+  };
   return {
+    el: wrap,
     show: (on) => (wrap.style.display = on ? 'flex' : 'none'),
-    /**
-     * Phones: inside `slot` (the main card). Wide screens: a card of its own inside `pane` (the title layer), so it
-     * shows and hides with the title screen and sits opposite the main card.
-     */
+    /** Phones: inside `slot` (the main card). Wide screens: a card of its own inside `pane` (the title layer). */
     dock(slot, pane) {
       const docked = !!slot;
       (docked ? slot : pane).appendChild(wrap);
       wrap.classList.toggle('docked', docked);
       wrap.classList.toggle('card', !docked);
     },
-    /** Match the main card's height, so the two cards are symmetric. */
-    matchHeight(px) {
-      wrap.style.minHeight = wrap.classList.contains('card') && px ? `${px}px` : '';
-    },
-    /** @param {object} s snapshot from createLobby() */
+    /**
+     * @param {{ status: 'loading'|'ready'|'offline', username: string|null, streak: number, bestStreak: number,
+     *   unlocked: number, total: number, message: string, circuit: string,
+     *   board: { top: { rank: number, username: string, lapMs: number }[], me: object|null } | null }} s
+     */
     render(s) {
-      const hosting = s.hosting;
-      const [conn, cls] = CONNECTION[s.connection] ?? [s.connection, 'wait'];
-      status.innerHTML = '';
-      const dot = document.createElement('span');
-      dot.className = `dot ${cls}`;
-      const line = document.createElement('span');
-      line.textContent = `ONLINE: ${conn}`;
-      status.append(dot, line);
-      if (s.message) {
-        const m = document.createElement('div');
-        m.className = 'msg';
-        m.textContent = s.message;
-        status.appendChild(m);
+      q('.v-streak').textContent = String(s.streak);
+      q('.v-open').textContent = `${s.unlocked}/${s.total}`;
+      q('.msg').textContent = s.message;
+      q('.circ').textContent = s.circuit.toUpperCase();
+      if (s.status === 'loading') return rows.replaceChildren(note('Loading...'));
+      if (s.status === 'offline') return rows.replaceChildren(note('Leaderboard offline. Times are not saved.'));
+      const b = s.board;
+      if (!b) return rows.replaceChildren(note('Loading...'));
+      if (!b.top.length) return rows.replaceChildren(note('No laps yet. Set the first time!'));
+      const mine = s.username;
+      const list = b.top.map((e) => row(e, e.username === mine));
+      if (b.me && !b.top.some((e) => e.username === b.me.username)) {
+        const gap = document.createElement('div');
+        gap.className = 'gap';
+        gap.textContent = '\u22ef';
+        list.push(gap, row(b.me, true));
       }
-      create.textContent = hosting ? `CLOSE ROOM ${hosting}` : 'CREATE NEW';
-      create.dataset.mode = hosting ? 'close' : 'open';
-      create.classList.toggle('closing', !!hosting);
-      create.disabled = s.connection === 'nokey' || !!s.joined;
-
-      // Rows are kept per room and updated in place. Rebuilding them on every heartbeat would replace a
-      // JOIN button between mouse down and mouse up, and the click would be lost.
-      empty.style.display = s.rooms.length ? 'none' : 'block';
-      const seen = new Set();
-      let prev = empty;
-      for (const r of s.rooms) {
-        seen.add(r.code);
-        let row = rowsByCode.get(r.code);
-        if (!row) {
-          row = makeRow(r.code);
-          rowsByCode.set(r.code, row);
-        }
-        row.name.textContent = r.circuit;
-        if (row.ci !== r.ci) {
-          drawPreview(row.thumb, r.ci); // the room's circuit outline
-          row.ci = r.ci;
-        }
-        // The host's choices, as picked on its title screen: sky, laps, haunted, car.
-        row.sub.textContent = [r.day ? 'day' : 'night', `${r.laps} laps`, r.haunted ? 'haunted' : null, r.car || null].filter(Boolean).join(' \u00b7 ');
-        const canJoin = r.joinable && !hosting && !s.joined;
-        row.btn.textContent = r.joinable ? 'JOIN' : 'FULL';
-        row.btn.disabled = !canJoin;
-        row.btn.classList.toggle('on', canJoin);
-        if (prev.nextSibling !== row.el) list.insertBefore(row.el, prev.nextSibling);
-        prev = row.el;
-      }
-      for (const [code, row] of rowsByCode) {
-        if (!seen.has(code)) {
-          row.el.remove();
-          rowsByCode.delete(code);
-        }
-      }
-    },
-  };
-}
-
-/** Bottom bar for the camera setup step: READY TO RACE and BACK. */
-export function mountSetupBar(onReady, onBack) {
-  if (!document.getElementById('phantom-style')) {
-    const st = document.createElement('style');
-    st.id = 'phantom-style';
-    st.textContent = STYLE;
-    document.head.appendChild(st);
-  }
-  const bar = document.createElement('div');
-  bar.id = 'setup-bar';
-  bar.innerHTML = `
-    <div class="hint">Online race: press READY. The countdown starts when both players are ready.</div>
-    <div class="btns"><button class="back">BACK</button><button class="ready">READY TO RACE</button></div>`;
-  document.body.appendChild(bar);
-  const readyBtn = bar.querySelector('.ready');
-  readyBtn.addEventListener('click', () => {
-    if (!readyBtn.disabled) onReady();
-  });
-  bar.querySelector('.back').addEventListener('click', () => onBack());
-  return {
-    show: (on) => (bar.style.display = on ? 'flex' : 'none'),
-    /** Online: READY was pressed, now waiting for the other player. */
-    waiting(on) {
-      readyBtn.disabled = on;
-      readyBtn.textContent = on ? 'WAITING FOR OPPONENT...' : 'READY TO RACE';
-      readyBtn.style.opacity = on ? '0.7' : '1';
+      rows.replaceChildren(...list);
     },
   };
 }

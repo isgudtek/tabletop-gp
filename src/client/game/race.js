@@ -27,8 +27,6 @@ export class RaceController {
     this.haunted = false; // Haunted Mode: kaiju, poltergeist and pendulum hazards
     this.mode = MODE.VS;
     this.rivalKey = 'pro';
-    this.opponent = null; // online: { name, throttle } replaces the AI rival with the other player
-    this.follower = false; // online guest: the host runs the race, this side only mirrors it
     this.laps = 3;
     this.driver = new AiDriver(this.track, AI_PROFILES[this.rivalKey]);
     this.clock = 0;
@@ -55,7 +53,7 @@ export class RaceController {
   }
 
   get rivalName() {
-    return this.opponent ? this.opponent.name : this.rivalProfile.name;
+    return this.rivalProfile.name;
   }
 
   get modeLabel() {
@@ -179,16 +177,15 @@ export class RaceController {
       if (this.mode === MODE.TT && this.o.player.state === 'running') {
         this.ghostBuf.push({ t: this.clock - this.lap.player.lapStart, u: this.o.player.u });
       }
-      const rival = this.mode !== MODE.VS ? 0 : this.opponent ? this.opponent.throttle : this.driver.throttle(this.o.rival, dt);
+      const rival = this.mode !== MODE.VS ? 0 : this.driver.throttle(this.o.rival, dt);
       this._updateGhost();
       return { player: playerInput, rival };
     }
     if (this.state === 'FINISHED') return { player: 0, rival: 0 };
-    return { player: playerInput, rival: this.opponent ? this.opponent.throttle : 0 }; // READY: free practice driving, no timing
+    return { player: playerInput, rival: 0 }; // READY: free practice driving, no timing
   }
 
   _lapDone(who) {
-    if (this.follower) return; // the host counts laps
     const L = this.lap[who];
     const t = this.clock - L.lapStart;
     if (this.state === 'RACING') {
@@ -217,13 +214,12 @@ export class RaceController {
   }
 
   _derailed(who) {
-    if (this.follower) return this.o.onDerail(who, this.o[who]); // sound and sparks only
     this.lap[who].valid = false;
     this.o.onDerail(who, this.o[who]);
     this.o.onChange();
   }
 
-  /** Result as the host builds it: `winner` is 'player' (the host's car) or 'rival'. Also used for the guest's copy. */
+  /** Race result: `winner` is 'player' (your car) or 'rival'. */
   _finish(winner) {
     this.o.ghost.mesh.visible = false;
     this.state = 'FINISHED';

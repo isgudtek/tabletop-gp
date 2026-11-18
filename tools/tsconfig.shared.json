@@ -7,7 +7,11 @@
 
     "tsBuildInfoFile": "../dist/types/shared/tsconfig.tsbuildinfo",
 
-    "rootDir": "../src/shared"
+    "rootDir": "../src/shared",
+
+    "rewriteRelativeImportExtensions": true,
+
+    "types": ["node"]
   },
   "include": ["../src/shared/**/*"],
   "exclude": []

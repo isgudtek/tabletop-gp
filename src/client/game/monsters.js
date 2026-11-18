@@ -17,10 +17,6 @@ import { LANE_OFFSETS, SLOT_HALF, RAIL_W } from './track.js';
  *   7. Portal: a glowing arch over a straight. Now and then it opens; a car that drives through while it is open
  *      slides across into the other lane.
  * The AI reads the same zones through capAt(). Rookie and Pro brake for them; Maniac (caution 0) ignores them.
- *
- * Online: the host decides every monster action and logs it as an event (exportState). The guest runs in puppet
- * mode: it makes no decisions and hurts no car, it replays the host's events (importState), fast-forwarded by the
- * network delay, so both screens show the same stomps, webs, orbs, claws and swarms.
  */
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -37,13 +33,11 @@ const BAT_COUNT = 34;
 const BAT_CYCLE = { rest: 9, hunt: 1.1, engulf: 2.6, scatter: 1.2 };
 const SAME_LANE_CONTACT = 0.04; // m: a car this close ahead in its lane is hit from behind
 const BAT_SLOW = 2.6; // seconds a swarmed car crawls
-const EV = { kaiju: 1, web: 2, pounce: 3, orb: 4, claw: 5, bats: 6, portal: 7 };
 const PORTAL_CYCLE = { opening: 0.5, open: 4.5, closing: 0.5 };
 const MAX_PORTALS = 3;
 const PORTAL_KEEP = 0.06; // share of a lap a portal keeps from banners, the start gantry and other portals
 const XOVER_LEN = 0.24; // m: the crossover drawn on the deck after each portal, which a swapping car follows
 const PORTAL_R = 0.11; // m: arch radius, wide enough for the whole deck
-const EVENT_KEEP = 4; // seconds of events resent in every snapshot, so a lost packet loses nothing
 
 const _p = new THREE.Vector3();
 const _t = new THREE.Vector3();
@@ -636,11 +630,6 @@ export class Monsters {
       p.xover.visible = false;
     }
 
-    this.puppet = false; // online guest: replay the host's events, decide nothing, hurt nobody
-    this.events = []; // host: recent decisions [{ id, k, a, b, t }]
-    this.evId = 0;
-    this.lastEv = 0; // guest: newest event id applied
-    this.inbox = []; // guest: events waiting for the next update (they need the cars)
 
     for (const o of [this.grass, this.scenery, this.church, ...this.portals.map((p) => p.group), ...this.portals.map((p) => p.xover), this.bats.tree, this.bats.swarm, this.kaiju.group, this.foot, this.epiRing, this.outRing, this.shock, this.spider.group, this.spiderArch, this.threads,
       this.phantom.group, this.gargoyle.group, this.orb, this.landRing, this.claws[0].group, this.claws[1].group]) {
@@ -881,7 +870,7 @@ export class Monsters {
    * Haunted scenery for this circuit: graveyards in the largest open stretches of grass (each fenced, with rows of
    * headstones, crosses and grave mounds), then a forest of firs and dead trees in a band along the carpet's edge,
    * denser and taller towards the edge. Nothing comes near the track, the boards, the billboards or the monsters.
-   * Seeded from the circuit, so both online players see the same layout.
+   * Seeded from the circuit, so a circuit always gets the same layout.
    */
   _buildScenery(track, rug) {
     for (const m of [...this.scenery.children]) {
@@ -1203,8 +1192,6 @@ export class Monsters {
     this.batTarget = null;
     this.batLevel = 0;
     this.batPos = new THREE.Vector3();
-    this.events = [];
-    this.inbox = [];
     this.kaiju.plateMat.emissiveIntensity = 0.4;
     this.kaiju.eyeMat.emissiveIntensity = 0.8;
     this.kaiju.jaw.rotation.x = 0;
@@ -1220,58 +1207,6 @@ export class Monsters {
     this.audio.warble(0);
     this.audio.clawRumble(false);
     this.audio.batSwarm(0);
-  }
-
-  // ------------------------------------------------------------ online: host events, guest puppet
-
-  /** Guest side on or off. Turning it on forgets old event ids (a new host numbers from its own count). */
-  setPuppet(on) {
-    this.puppet = on;
-    this.lastEv = 0;
-    this.inbox = [];
-  }
-
-  _emit(k, a = 0, b = 0) {
-    if (this.puppet) return;
-    this.events.push({ id: ++this.evId, k, a, b, t: this.t });
-    const cut = this.t - EVENT_KEEP;
-    while (this.events.length && this.events[0].t < cut) this.events.shift();
-  }
-
-  /** Host: compact state for a snapshot. */
-  exportState() {
-    const r = (n) => Math.round(n * 1000) / 1000;
-    return { t: r(this.t), ph: r(this.phantomT), ev: this.events.map((e) => [e.id, e.k, r(e.a), r(e.b), r(e.t)]) };
-  }
-
-  /** Guest: queue the host's new events. `age` is how old the snapshot is (s). Network data: validated here. */
-  importState(st, age) {
-    if (!st || typeof st.t !== 'number' || !Array.isArray(st.ev)) return;
-    if (typeof st.ph === 'number' && Number.isFinite(st.ph)) {
-      const want = st.ph + age;
-      // Follow the host closely: a slow frame rate on either side must not let the beam drift apart.
-      this.phantomT = Math.abs(want - this.phantomT) > 0.15 ? want : this.phantomT + (want - this.phantomT) * 0.6;
-    }
-    for (const e of st.ev) {
-      if (!Array.isArray(e) || e.length < 5 || !e.every((n) => typeof n === 'number' && Number.isFinite(n))) continue;
-      const [id, k, a, b, t] = e;
-      if (id <= this.lastEv) continue;
-      this.lastEv = id;
-      this.inbox.push({ k, a, b, ff: Math.min(1, Math.max(0, st.t - t + age)) });
-    }
-  }
-
-  _applyInbox(cars) {
-    for (const e of this.inbox) {
-      if (e.k === EV.kaiju) this._startCharge(e.ff);
-      else if (e.k === EV.web) this._dropWeb(((e.a % 1) + 1) % 1, e.b === 0 || e.b === 1 ? e.b : -1, e.ff);
-      else if (e.k === EV.pounce && cars[e.a | 0]) this.pounce = { car: cars[e.a | 0], t: e.ff };
-      else if (e.k === EV.orb) this._launchOrb(((e.a % 1) + 1) % 1, e.ff);
-      else if (e.k === EV.claw) this._startClaw(e.a === 1 ? 1 : 0, e.ff);
-      else if (e.k === EV.bats && cars[e.a | 0]) this._startBats(cars[e.a | 0], e.ff);
-      else if (e.k === EV.portal && this.portals[e.a | 0]) this._openPortal(e.a | 0, e.ff);
-    }
-    this.inbox.length = 0;
   }
 
   /** Speed cap (m/s) the AI should respect at track fraction `u` in `lane`. caution 0 = Maniac ignores the zones. */
@@ -1309,8 +1244,7 @@ export class Monsters {
       return shake;
     }
     this.t += dt;
-    if (this.puppet) this._applyInbox(cars);
-    if (!this.puppet) this._sameLane(cars); // the host decides: a faster car behind that runs into one in its lane
+    this._sameLane(cars); // a faster car behind that runs into one in its lane
 
     // Traction loss from the outer shockwave.
     for (const [car, until] of this.traction) {
@@ -1375,9 +1309,8 @@ export class Monsters {
     if (this.phase === 'idle') {
       this.timer -= dt;
       K.plateMat.emissiveIntensity = 0.4;
-      if (this.timer <= 0 && !this.puppet) {
+      if (this.timer <= 0) {
         this._startCharge(0);
-        this._emit(EV.kaiju);
       }
     } else if (this.phase === 'charge') {
       const k = Math.min(1, this.phaseT / KAIJU_CHARGE);
@@ -1400,7 +1333,7 @@ export class Monsters {
         this.shockT = 0.7;
         this.shakeT = 0.6;
         this.ringT = 0.7;
-        for (const c of this.puppet ? [] : cars) {
+        for (const c of cars) {
           if (c.state !== 'running' || !c.mesh.visible || c.blinkT > 0) continue;
           const d = Math.hypot(c.position.x - this.kaijuHit.x, c.position.z - this.kaijuHit.z);
           if (d < EPI) c._derail(); // epicentre: de-slotted
@@ -1443,13 +1376,12 @@ export class Monsters {
 
   /**
    * Two cars in the same lane: when the faster one catches up with the car ahead, it hits it from behind and the car
-   * ahead is derailed. Only the car that is hit comes off; the one behind keeps running. Host-decided, so a guest sees
-   * it in the snapshots.
+   * ahead is derailed. Only the car that is hit comes off; the one behind keeps running.
    */
   _sameLane(cars) {
     const L = this.track?.length;
     if (!L) return;
-    const live = cars.filter((c) => c.state === 'running' && c.mesh.visible && !c.swap && !c.kinematic);
+    const live = cars.filter((c) => c.state === 'running' && c.mesh.visible && !c.swap);
     for (let i = 0; i < live.length; i++) {
       for (let j = 0; j < live.length; j++) {
         const a = live[i];
@@ -1474,17 +1406,16 @@ export class Monsters {
   // ---- 2. Spider: webs across the lanes, and the occasional pounce
   _spider(dt, cars) {
     this.webTimer -= dt;
-    if (this.webTimer <= 0 && !this.puppet) {
+    if (this.webTimer <= 0) {
       this.webTimer = 7;
       const lane = Math.random() < 0.5 ? -1 : (Math.random() < 0.5 ? 0 : 1); // both lanes, or one
       const u = (this.spiderU + 0.03 + Math.random() * 0.01) % 1;
       this._dropWeb(u, lane, 0);
-      this._emit(EV.web, u, lane);
     }
     for (const w of this.webs) {
       w.life -= dt;
       w.mesh.material.opacity = Math.min(0.85, w.life / 1.5) * 0.85;
-      for (const c of this.puppet ? [] : cars) {
+      for (const c of cars) {
         if (!c.mesh.visible || c.state !== 'running' || c.webbed) continue;
         if (circ(c.u, w.u) < 0.02 && (w.lane < 0 || c.lane === w.lane)) {
           c.webbed = true;
@@ -1501,12 +1432,11 @@ export class Monsters {
     });
 
     this.pounceTimer -= dt;
-    if (this.pounceTimer <= 0 && !this.pounce && !this.puppet) {
+    if (this.pounceTimer <= 0 && !this.pounce) {
       const target = cars.filter((c) => c.mesh.visible && c.state === 'running' && c.blinkT <= 0);
       if (target.length) {
         const car = target[Math.floor(Math.random() * target.length)];
         this.pounce = { car, t: 0 };
-        this._emit(EV.pounce, cars.indexOf(car));
         this.pounceTimer = 19;
       } else this.pounceTimer = 2;
     }
@@ -1519,7 +1449,7 @@ export class Monsters {
       this.threads.visible = true;
       this._stretch(this.threads, this.spider.group.position, land);
       if (P.t >= 0.5) {
-        if (!this.puppet && P.car.state === 'running' && P.car.blinkT <= 0 && P.car.position.distanceTo(land) < 0.04) P.car._derail(); // knocked off the slot
+        if (P.car.state === 'running' && P.car.blinkT <= 0 && P.car.position.distanceTo(land) < 0.04) P.car._derail(); // knocked off the slot
         this.sparks.emit(land, 18, 1.2);
         this.pounce = null;
         this.threads.visible = false;
@@ -1601,11 +1531,10 @@ export class Monsters {
       G.head.rotation.y += (Math.max(-1.2, Math.min(1.2, Math.atan2(Math.sin(yaw), Math.cos(yaw)))) - G.head.rotation.y) * Math.min(1, dt * 5);
     }
     this.orbTimer -= dt;
-    if (this.orbTimer <= 0 && !this.orbFlight && near && !this.puppet) {
+    if (this.orbTimer <= 0 && !this.orbFlight && near) {
       // Land the orb 6 cm ahead of the nearest car, on its own lane line.
       const u = (near.u + 0.05) % 1;
       this._launchOrb(u, 0);
-      this._emit(EV.orb, u);
       this.orbTimer = 5.5;
     }
     if (this.orbFlight) {
@@ -1618,7 +1547,7 @@ export class Monsters {
         this.orb.visible = false;
         this.audio.orbBoom();
         this.sparks.emit(F.to, 24, 1.1);
-        for (const c of this.puppet ? [] : cars) {
+        for (const c of cars) {
           if (!c.mesh.visible || c.state !== 'running' || c.blinkT > 0) continue;
           const d = c.position.distanceTo(F.to);
           if (d < 0.035) {
@@ -1640,9 +1569,8 @@ export class Monsters {
   _claws(dt, cars) {
     if (this.clawState === 'idle') {
       this.clawNext -= dt;
-      if (this.clawNext <= 0 && !this.puppet) {
+      if (this.clawNext <= 0) {
         this._startClaw(this.clawLane, 0);
-        this._emit(EV.claw, this.clawLane);
       }
     } else {
       this.clawT[0] += dt;
@@ -1670,7 +1598,7 @@ export class Monsters {
           this.clawState = 'closed';
           this.clawT[0] = 0;
           // The claw has closed over the lane: whatever is inside it is de-slotted.
-          for (const c of this.puppet ? [] : cars) {
+          for (const c of cars) {
             if (c.lane !== lane || c.state !== 'running' || !c.mesh.visible || c.blinkT > 0) continue;
             if (circ(c.u, this.clawU) < 0.02) c._derail();
           }
@@ -1725,7 +1653,7 @@ export class Monsters {
       if (!p.used) return;
       if (p.state === 'closed') {
         p.next -= dt;
-        if (p.next <= 0 && !this.puppet) {
+        if (p.next <= 0) {
           // Open as a car comes up to the arch (about a second away), seven times out of ten: a car usually meets it.
           const coming = cars.some((c) => {
             if (c.state !== 'running' || c.speed < 0.05) return false;
@@ -1737,7 +1665,6 @@ export class Monsters {
           if (coming) {
             if (Math.random() < 0.7) {
               this._openPortal(idx, 0);
-              this._emit(EV.portal, idx);
               p.next = 3 + Math.random() * 3; // then rest a while
             } else p.next = 2; // this car got lucky
           }
@@ -1753,7 +1680,6 @@ export class Monsters {
         } else if (p.state === 'closing' && p.t >= PORTAL_CYCLE.closing) {
           p.state = 'closed';
           p.t = 0;
-          if (this.puppet) p.next = Infinity;
         }
       }
       // How open it looks (0..1).
@@ -1766,11 +1692,11 @@ export class Monsters {
       p.xRailMat.emissive.setRGB(0.84 + (0.71 - 0.84) * k, 0.85 + (0.42 - 0.85) * k, 0.87 + (1 - 0.87) * k);
       p.xRailMat.emissiveIntensity = 0.22 + 1.6 * k * flick;
       p.veil.scale.set(1, 0.92 + 0.08 * Math.sin(this.t * 7 + idx), 1);
-      // Cars that pass the arch while it is open slide to the other lane (the host decides; a guest sees it in the snapshots).
+      // Cars that pass the arch while it is open slide to the other lane.
       for (const c of cars) {
         const prev = p.prevU.get(c);
         p.prevU.set(c, c.u);
-        if (this.puppet || prev === undefined || S !== 'open' || c.state !== 'running' || !c.mesh.visible) continue;
+        if (prev === undefined || S !== 'open' || c.state !== 'running' || !c.mesh.visible) continue;
         let before = p.u - prev;
         if (before > 0.5) before -= 1;
         if (before < -0.5) before += 1;
@@ -1786,7 +1712,7 @@ export class Monsters {
     });
   }
 
-  // ------------------------------------------------------------ starters (host decision or guest replay)
+  // ------------------------------------------------------------ starters
 
   _startCharge(ff) {
     this.phase = 'charge';
@@ -1822,14 +1748,13 @@ export class Monsters {
   _bats(dt, cars) {
     if (this.batState === 'rest') {
       this.batNext -= dt;
-      if (this.batNext <= 0 && !this.puppet) {
+      if (this.batNext <= 0) {
         // The leader is the favourite target, so the swarm also keeps a race close.
         const running = cars.filter((c) => c.mesh.visible && c.state === 'running' && c.blinkT <= 0 && !c.ghost);
         if (running.length) {
           running.sort((a, b) => b.speed - a.speed);
           const car = Math.random() < 0.7 ? running[0] : running[Math.floor(Math.random() * running.length)];
           this._startBats(car, 0);
-          this._emit(EV.bats, cars.indexOf(car));
           this.batNext = BAT_CYCLE.rest + Math.random() * 4;
         } else this.batNext = 2;
       }
@@ -1846,9 +1771,8 @@ export class Monsters {
       if (this.batT >= BAT_CYCLE.hunt) {
         this.batState = 'engulf';
         this.batT = 0;
-        // The host slows the swarmed car. A guest slows only its own car (at once, it is the same event); the
-        // host's car on the guest screen is drawn from the network.
-        if (car && (!this.puppet || !car.kinematic)) car.batT = BAT_SLOW;
+        // The swarmed car crawls.
+        if (car) car.batT = BAT_SLOW;
         if (car) this.sparks.emit(car.position, 6, 0.3);
       }
     } else if (this.batState === 'engulf') {
@@ -1863,7 +1787,6 @@ export class Monsters {
         this.batState = 'rest';
         this.batT = 0;
         this.batTarget = null;
-        if (this.puppet) this.batNext = Infinity;
       }
     }
     const target = car ? car.position : home;

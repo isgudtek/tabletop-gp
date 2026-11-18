@@ -347,7 +347,7 @@ export function circuitPoints(coords, tableY, scale = 1) {
 
 /**
  * Spline control points for a circuit key, from the coordinates embedded in circuit-data.js. There is no
- * network fetch: both players of an online race must build exactly the same track, and offline play must work.
+ * network fetch: every player builds exactly the same track (the leaderboard compares them), and offline play works.
  * @returns {Promise<{ points: THREE.Vector3[], source: 'builtin' | 'embedded' }>}
  */
 export async function loadCircuit(key, tableY, scale = 1) {

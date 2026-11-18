@@ -10,9 +10,9 @@ import { mountDock } from './dock.js';
 import { mountSignals } from './signals.js';
 import { RaceController, MODE } from './race.js';
 import { Sparks } from './effects.js';
-import { mountResults, mountTitle, mountSetupBar, mountLobby } from './menu.js';
-import { createLobby } from './lobby.js';
-import { createOnline } from './online.js';
+import { mountResults, mountTitle, mountBoard } from './menu.js';
+import { fetchProgress, fetchBoard, postFinish } from './leaderboard.js';
+import { CIRCUIT_KEYS } from '../../shared/game.ts';
 import { Recorder, ReplayPlayer, mountReplayUi } from './replay.js';
 import { AI_PROFILES, AiDriver } from './ai.js';
 import { CarLocator } from './locator.js';
@@ -165,7 +165,7 @@ function drawTile(g, def, state, size = TILE_PX, ox = 0, oy = 0) {
   const area = size - pad;
   g.save();
   g.translate(ox, oy);
-  g.fillStyle = state === 'active' ? '#16351f' : state === 'pending' ? '#4a3408' : '#0a0d12';
+  g.fillStyle = state === 'active' ? '#16351f' : state === 'pending' ? '#4a3408' : state === 'locked' ? '#07080b' : '#0a0d12';
   g.fillRect(0, 0, size, size);
   let pts;
   if (!def.id) {
@@ -191,7 +191,7 @@ function drawTile(g, def, state, size = TILE_PX, ox = 0, oy = 0) {
     else g.lineTo(px, py);
   });
   g.closePath();
-  g.strokeStyle = state === 'active' ? '#58d68d' : '#d7dee8';
+  g.strokeStyle = state === 'active' ? '#58d68d' : state === 'locked' ? '#3a3f4a' : '#d7dee8';
   g.lineWidth = Math.max(1.5, size * 0.023);
   g.lineJoin = 'round';
   g.stroke();
@@ -237,8 +237,7 @@ const DECK_HALF = HALF_W + 0.01; // half the deck width plus a little, so the fi
 /** Screen rects of the UI that must not cover the track in the current phase. */
 function obstacleRects() {
   const els = [hud.canvas, document.getElementById('trigger'), document.getElementById('camflip'), document.getElementById('locate'), document.getElementById('dock'), document.getElementById('cockpit-tvs'),
-    document.getElementById('setup-bar'),
-    title.el.querySelector('.card'), document.getElementById('lobby')];
+    title.el.querySelector('.card'), document.getElementById('board')];
   const out = [];
   for (const el of els) {
     if (!el || !el.isConnected) continue;
@@ -284,7 +283,7 @@ function refit(snap = false) {
   refitCount++;
   fitFrame();
   layoutSig = layoutSignature();
-  if ((phase === 'race' || phase === 'setup') && camMode === 'overview' && !replay.active && !spectator.moving && !spectator.zoomed) {
+  if (phase === 'race' && camMode === 'overview' && !replay.active && !spectator.moving && !spectator.zoomed) {
     tweenTo(home.pos, home.center, snap ? 0 : 0.5);
   } else if (phase === 'menu' && tween) {
     // A glide to the title view is under way (e.g. after ESC) and the track changed: aim it at the new fit.
@@ -337,7 +336,7 @@ const _cf = new THREE.Vector3();
 const _ce = new THREE.Vector3();
 const _cl = new THREE.Vector3();
 function chaseStep(dt) {
-  const car = isGuest() ? rival : player;
+  const car = player;
   if (car.state === 'running') track.tangentAt(car.u, _cf);
   else _cf.copy(chase.fwd);
   _cf.y = 0;
@@ -367,7 +366,7 @@ function setFov(f) {
 }
 function tvStep(dt) {
   if (!tv.cams.length) return;
-  const car = isGuest() ? rival : player;
+  const car = player;
   const u = car.state === 'running' ? car.u : track.nearestU(car.position, car.lane).u;
   const want = zoneOf(tv.cams, u);
   tv.held += dt;
@@ -462,50 +461,35 @@ function updateCameraTween(dt) {
 // ---------------------------------------------------------------- race: controller and menus
 let phase = 'menu'; // 'menu' (title screen and orbit) | 'race'
 
-const isGuest = () => online?.role === 'guest';
-/**
- * The challenge is declared when the room opens: while you host a room its settings (circuit, size, laps, sky,
- * haunted, your car) are fixed until you close it. A guest always plays the host's settings.
- */
-const settingsLocked = () => isGuest() || !!lobby?.snapshot().hosting;
 const title = mountTitle(
   {
     selectCar: (key) => {
-      if (race.busy || lobby.snapshot().hosting) return; // the room advertises your car
+      if (race.busy) return;
       playerModel = key;
-      swapCarModel(isGuest() ? rival : player, key); // a guest's own car is lane 1
+      swapCarModel(player, key);
       garagePreview.setModel(key);
       refreshMenus();
     },
-    prev: () => !settingsLocked() && selectCircuit((activeIndex - 1 + CIRCUITS.length) % CIRCUITS.length),
-    next: () => !settingsLocked() && selectCircuit((activeIndex + 1) % CIRCUITS.length),
-    pick: (i) => !settingsLocked() && selectCircuit(i),
-    setMode: (m) => !online?.session && race.setMode(m),
-    setRival: (k) => !online?.session && race.setRival(k),
-    setLaps: (n) => !settingsLocked() && race.setLaps(n),
+    // The arrows step through the open circuits only.
+    prev: () => selectCircuit((activeIndex - 1 + openCount()) % openCount()),
+    next: () => selectCircuit((activeIndex + 1) % openCount()),
+    pick: (i) => isOpen(i) && selectCircuit(i),
+    setRival: (k) => race.setRival(k),
+    setLaps: (n) => race.setLaps(n),
     start: () => beginRace(),
     toggleSound: () => toggleSound(),
     cycleQuality: () => {
-      if (settingsLocked()) return;
       trackQuality = QUALITY_ORDER[(QUALITY_ORDER.indexOf(trackQuality) + 1) % QUALITY_ORDER.length];
       selectCircuit(activeIndex, { keepPreview: true }); // rebuilds the same circuit at the new detail; the preview keeps lapping
       refreshMenus();
     },
-    /** SOLO (time trial), VS AI or ONLINE: one choice, because they exclude each other. */
+    /** SOLO (time trial) or VS AI. */
     setPlay: (m) => {
-      if (m === 'online') {
-        playMode = 'online';
-        lobby.enable();
-      } else {
-        if (playMode === 'online') lobby.disable();
-        playMode = 'local';
-        race.setMode(m === 'solo' ? MODE.TT : MODE.VS);
-      }
+      race.setMode(m === 'solo' ? MODE.TT : MODE.VS);
       refreshMenus();
     },
-    toggleDay: () => !settingsLocked() && toggleDay(),
+    toggleDay: () => toggleDay(),
     toggleHaunted: () => {
-      if (settingsLocked()) return;
       race.setHaunted(!race.haunted);
       refreshMenus();
     },
@@ -514,52 +498,116 @@ const title = mountTitle(
   CIRCUITS,
   { models: CAR_KEYS.map((k) => ({ key: k, name: CAR_MODELS[k].name, stats: CAR_MODELS[k].stats })), canvas: garagePreview.canvas },
 );
-// Online play: the lobby panel lists open rooms. Local play never opens a connection.
-let playMode = 'local'; // 'local' | 'online'
-const lobbyUi = mountLobby(
-  {
-    create: () => lobby.host(roomSettings),
-    closeRoom: () => lobby.closeRoom(),
-    join: (code) => lobby.join(code),
-  },
-  // Each room shows its circuit, drawn like the title card's preview. The index comes off the network: checked here.
-  (canvas, ci) => {
-    const i = Number.isInteger(ci) && ci >= 0 && ci < CIRCUITS.length ? ci : 0;
-    drawTile(canvas.getContext('2d'), CIRCUITS[i], 'idle', canvas.width);
-  },
-);
-// Phones: the challenges list sits inside the title card. Wider screens: it floats on the right.
-const narrow = window.matchMedia('(max-width: 760px)');
-const dockLobby = () => lobbyUi.dock(narrow.matches ? title.lobbySlot : null, title.el);
-// The right-hand card is as tall as the main card, so the two read as a symmetric pair.
-const titleCard = title.el.querySelector('.card');
-new ResizeObserver(() => {
-  const cs = getComputedStyle(titleCard);
-  const chrome = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth);
-  lobbyUi.matchHeight(titleCard.offsetHeight - chrome);
-}).observe(titleCard);
-dockLobby();
-narrow.addEventListener('change', dockLobby);
-const lobby = createLobby((snap) => {
-  lobbyUi.render(snap);
-  online.sync(snap);
-  refreshMenus();
-});
-/** What this player has chosen: advertised in the open-challenges list and sent to the guest. */
-function roomSettings() {
-  return {
-    circuit: CIRCUITS[activeIndex].label,
-    mode: race.mode,
-    rival: race.rivalKey,
-    laps: race.laps,
-    haunted: race.haunted,
-    day: dayMode,
-    car: CAR_MODELS[playerModel].name,
-    ci: activeIndex,
-    scale: Math.round(trackScale * 10) / 10,
-  };
+
+// ---------------------------------------------------------------- daily unlocks and the leaderboard
+// The server (src/server/routes/api.ts) keeps each player's streak and best laps in Redis. Circuits open in
+// CIRCUITS order: the Classic Figure-8 first, then one more for every day with a finished race.
+if (CIRCUITS.length !== CIRCUIT_KEYS.length || CIRCUITS.some((c, i) => c.key !== CIRCUIT_KEYS[i])) {
+  console.error('CIRCUITS (track.js) and CIRCUIT_KEYS (shared/game.ts) are out of step: unlocks will be wrong.');
 }
-window.addEventListener('pagehide', () => lobby.leaveAll());
+const server = { status: 'loading', profile: null, boards: new Map(), boardAt: new Map(), finishNote: [] };
+/** Circuits open now. Offline (no Devvit server) everything is open; until the server answers, only the first. */
+const openCount = () => (server.status === 'offline' ? CIRCUITS.length : server.profile ? server.profile.unlocked : 1);
+const isOpen = (i) => i >= 0 && i < openCount();
+const playedToday = () => !!server.profile && server.profile.progress.lastDay === server.profile.today;
+
+function unlockMessage() {
+  if (server.status === 'offline') return 'Offline: every circuit is open.';
+  if (server.status === 'loading') return 'Loading your progress...';
+  const p = server.profile;
+  if (!p.username) return 'Log in to Reddit to keep a streak and unlock circuits.';
+  if (p.unlocked >= p.total) return 'Every circuit is open. Keep the streak going!';
+  const next = CIRCUITS[p.unlocked].name;
+  return playedToday() ? `Come back tomorrow to unlock ${next}.` : `Finish a race today to unlock ${next}.`;
+}
+
+const board = mountBoard();
+// Phones: the leaderboard sits inside the title card, under START. Wider screens: it floats on the right.
+const narrow = window.matchMedia('(max-width: 760px)');
+const dockBoard = () => board.dock(narrow.matches ? title.boardSlot : null, title.el);
+dockBoard();
+narrow.addEventListener('change', dockBoard);
+
+function renderBoard() {
+  const p = server.profile;
+  board.render({
+    status: server.status,
+    username: p?.username ?? null,
+    streak: p?.streak ?? 0,
+    bestStreak: p?.progress.bestStreak ?? 0,
+    unlocked: openCount(),
+    total: CIRCUITS.length,
+    message: unlockMessage(),
+    circuit: CIRCUITS[activeIndex].name,
+    board: server.boards.get(CIRCUITS[activeIndex].key) ?? null,
+  });
+}
+
+const BOARD_FRESH_MS = 30_000;
+/** Load the leaderboard of the circuit on the table (cached for a short while). */
+async function loadBoard(force = false) {
+  if (server.status !== 'ready') return;
+  const key = CIRCUITS[activeIndex].key;
+  if (!force && Date.now() - (server.boardAt.get(key) ?? 0) < BOARD_FRESH_MS) return renderBoard();
+  server.boardAt.set(key, Date.now());
+  renderBoard();
+  try {
+    server.boards.set(key, await fetchBoard(key));
+  } catch (err) {
+    server.boardAt.delete(key);
+    console.warn('leaderboard:', err.message);
+  }
+  if (CIRCUITS[activeIndex].key === key) renderBoard();
+}
+
+async function loadProgress() {
+  try {
+    server.profile = await fetchProgress();
+    server.status = 'ready';
+  } catch (err) {
+    console.warn('progress: offline,', err.message);
+    server.status = 'offline';
+  }
+  refreshMenus();
+  loadBoard(true);
+}
+
+/** A race ended: record the day and the best clean lap. The answer fills the results card when it arrives. */
+async function submitFinish(result) {
+  server.finishNote = [];
+  if (server.status !== 'ready' || !server.profile?.username) return;
+  const circuit = CIRCUITS[activeIndex];
+  try {
+    const r = await postFinish({
+      circuit: circuit.key,
+      laps: result.laps,
+      bestLapMs: result.playerBest == null ? null : Math.round(result.playerBest * 1000),
+      totalMs: Math.round(result.total * 1000),
+    });
+    server.profile = r.progress;
+    server.boards.set(circuit.key, r.leaderboard);
+    server.boardAt.set(circuit.key, Date.now());
+    const me = r.leaderboard.me;
+    const lines = [];
+    if (result.playerBest == null) lines.push('No clean lap this time: a derail spoils the lap.');
+    else if (r.personalBest && me) lines.push(`New personal best! Leaderboard #${me.rank}`);
+    else if (me) lines.push(`Your best here: #${me.rank}`);
+    lines.push(`Streak: ${r.progress.streak} day${r.progress.streak === 1 ? '' : 's'}`);
+    if (r.unlockedCircuit) {
+      const name = CIRCUITS.find((c) => c.key === r.unlockedCircuit)?.name ?? r.unlockedCircuit;
+      lines.push(`NEW CIRCUIT UNLOCKED: ${name}`);
+      toast(`Unlocked: ${name}`);
+    }
+    server.finishNote = lines;
+    deskResults.setNote(lines);
+  } catch (err) {
+    server.finishNote = [`Time not saved: ${err.message}`];
+    deskResults.setNote(server.finishNote);
+  }
+  refreshMenus();
+}
+loadProgress();
+
 // Free view: the camera orbits the track (right-drag) and zooms (wheel). The track and cars stay put.
 const view = { free: false, yaw: 0, pitch: 0.6, dist: 1, dragging: false, pan: false, lastX: 0, lastY: 0, target: new THREE.Vector3() };
 const TILT_MIN = 0.02; // near straight down
@@ -582,10 +630,8 @@ const dock = mountDock({
   isMuted: () => audio.muted,
   exit: () => enterMenu(),
 });
-const setupBar = mountSetupBar(() => readyToRace(), () => enterMenu());
-
 const deskResults = mountResults({
-  again: () => (online.session ? online.rematch() : startRace()), // online: the host restarts both screens
+  again: () => startRace(),
   exit: () => enterMenu(),
 });
 
@@ -613,74 +659,14 @@ const race = new RaceController({
 race.driver.hazards = hazards; // the AI reads the Haunted zones
 hazards.setTrack(track);
 
-// ---------------------------------------------------------------- online 1v1, replay
+// ---------------------------------------------------------------- replay
 const recorder = new Recorder();
 const replay = new ReplayPlayer(camera);
 const replayUi = mountReplayUi(() => stopReplay(true));
 let replayWait = 0; // seconds of braking after the line before the replay starts
 let pendingResult = null; // { result, winnerIndex } shown after the replay
 
-let online = null;
-online = createOnline({
-  lobby,
-  race,
-  player,
-  rival,
-  audio,
-  sparks,
-  hazards,
-  getTrack: () => track,
-  getPhase: () => phase,
-  getCfg: roomSettings,
-  getModel: () => playerModel,
-  validModel: (k) => typeof k === 'string' && CAR_KEYS.includes(k),
-  applyCfg: applyRoomCfg,
-  swapModels: (hostModel, guestModel) => {
-    // Lane 0 is always the host's car and lane 1 the guest's, on both screens.
-    swapCarModel(player, hostModel);
-    swapCarModel(rival, guestModel);
-  },
-  ui: {
-    toast: (m) => toast(m),
-    enterSetup: () => enterSetup(),
-    enterRace: () => enterRacePhase(),
-    toMenu: (notify = true) => enterMenu(notify),
-    setupWaiting: (on) => setupBar.waiting(on),
-    startRace: () => startRace(),
-    showResult: (r) => finishRace(r, r.winnerIndex),
-    hideResult: () => {
-      deskResults.hide();
-      pendingResult = null;
-      stopReplay();
-      hazards.reset();
-      recorder.clear();
-    },
-    changed: () => refreshMenus(),
-    markLap: (i) => recorder.mark(i),
-  },
-});
-lobby.onGame((name, data) => online.onMessage(name, data));
-
-/** Guest and host adopt the same circuit, size, laps, sky and haunted setting. */
-async function applyRoomCfg(cfg) {
-  if (!cfg || typeof cfg !== 'object') return;
-  const ci = Number.isInteger(cfg.ci) && cfg.ci >= 0 && cfg.ci < CIRCUITS.length ? cfg.ci : 0;
-  if (!race.busy) {
-    if (!!cfg.haunted !== race.haunted) race.setHaunted(!!cfg.haunted);
-    if ((cfg.laps === 3 || cfg.laps === 5) && cfg.laps !== race.laps) race.setLaps(cfg.laps);
-    if (race.mode !== MODE.VS) race.setMode(MODE.VS);
-    if (!!cfg.day !== dayMode) {
-      dayMode = !!cfg.day;
-      atmos.setDay(dayMode);
-    }
-  }
-  if (ci !== activeIndex) {
-    await selectCircuit(ci); // the size is the same 150 % everywhere
-  }
-  refreshMenus();
-}
-
-/** A small message that fades out, for online events. */
+/** A small message that fades out (a newly unlocked circuit). */
 const toastEl = document.createElement('div');
 Object.assign(toastEl.style, {
   position: 'fixed', left: '50%', top: '18px', transform: 'translate(-50%, -12px)', zIndex: '40', opacity: '0',
@@ -701,12 +687,13 @@ function toast(msg) {
 }
 
 /**
- * The race is over: let the cars brake for a moment, replay the winner's last lap from the cockpit,
- * then show the results. `winnerIndex` is 0 for the host's car (player) and 1 for the guest's car (rival).
+ * The race is over: save it, let the cars brake for a moment, replay the winner's last lap from the cockpit,
+ * then show the results. `winnerIndex` is 0 for your car and 1 for the rival.
  */
 function finishRace(result, winnerIndex) {
   pendingResult = { result, winnerIndex };
   replayWait = REPLAY_DELAY;
+  submitFinish(result);
 }
 const REPLAY_DELAY = 2.6; // s between the finish and the replay: the chequered flag is up meanwhile
 
@@ -714,11 +701,7 @@ function showPendingResult() {
   if (!pendingResult) return;
   const { result } = pendingResult;
   pendingResult = null;
-  const guest = online.role === 'guest';
-  deskResults.show(result, CIRCUITS[activeIndex].label, {
-    againDisabled: guest,
-    againLabel: guest ? 'WAITING FOR HOST' : online.session ? 'RACE AGAIN' : 'RACE AGAIN',
-  });
+  deskResults.show(result, CIRCUITS[activeIndex].label, server.finishNote);
 }
 
 /** The race buttons and panels step aside while the replay plays. */
@@ -755,51 +738,19 @@ function refreshMenus() {
     quality: trackQuality,
     playerModel,
     rivalsEnabled: race.mode === MODE.VS,
-    online: playMode === 'online',
-    hosting: !!lobby.snapshot().hosting,
-    net: online ? { role: online.role, session: online.session } : null,
+    unlock: { count: openCount(), total: CIRCUITS.length, playedToday: playedToday(), message: unlockMessage() },
   };
   title.refresh(s);
   dock.refresh();
-  // The challenges panel sits on the title screen only, in ONLINE mode.
-  const lobbyVisible = phase === 'menu' && playMode === 'online';
-  lobbyUi.show(lobbyVisible);
-  if (lobbyVisible) lobbyUi.render(lobby.snapshot());
+  // The leaderboard sits on the title screen only.
+  board.show(phase === 'menu');
+  if (phase === 'menu') renderBoard();
 }
 
-/** START on the title screen. In an online session the host starts it for both players; otherwise a local race. */
+/** START on the title screen: straight to the countdown. The view fits itself, so there is no camera setup step. */
 function beginRace() {
-  if (race.busy) return;
-  if (online.session) {
-    if (online.role === 'host') online.hostStart();
-    return; // the guest waits for the host
-  }
-  // Local: straight to the countdown. The view fits itself, so there is no camera setup step.
+  if (race.busy || !isOpen(activeIndex)) return;
   audio.ensure();
-  rivalModel = pickRivalModel();
-  swapCarModel(rival, rivalModel);
-  enterRacePhase();
-  startRace();
-}
-
-/** Online only: both players press READY before the host starts the countdown. */
-function enterSetup() {
-  stopPreview(false);
-  phase = 'setup';
-  title.show(false);
-  lobbyUi.show(false);
-  setupBar.show(true);
-  setupBar.waiting(false);
-  dock.show(false);
-  refreshMenus();
-  refit(); // glide to the fitted view for the new screen layout
-}
-
-/** Setup -> race. Online, READY waits for both players and the host starts the countdown. */
-function readyToRace() {
-  if (race.busy) return;
-  audio.ensure();
-  if (online.ready()) return;
   rivalModel = pickRivalModel();
   swapCarModel(rival, rivalModel);
   enterRacePhase();
@@ -812,9 +763,8 @@ function enterRacePhase() {
   audio.ensure();
   phase = 'race';
   audio.setMusic(false);
-  setupBar.show(false);
   title.show(false);
-  lobbyUi.show(false);
+  board.show(false);
   dock.show(true);
   hud.canvas.style.display = 'block';
   recorder.clear();
@@ -825,7 +775,7 @@ function enterRacePhase() {
 
 // ---------------------------------------------------------------- title preview
 // When the circuit choice stays the same for PREVIEW_IDLE seconds, your car laps it on its own (a careful AI throttle)
-// and the chase camera follows it. Choosing another circuit, starting a race or going online ends it.
+// and the chase camera follows it. Choosing another circuit or starting a race ends it.
 // Browser automation (navigator.webdriver) keeps the still title, so the framing tests see a steady view.
 // Esc leaves it for the track outline (until another circuit is chosen); C steps through the race cameras, so the
 // player learns them before racing.
@@ -905,8 +855,7 @@ function exitPreview() {
 }
 
 /** Race -> menu: cars and telemetry reset, the camera returns to the orbit preview. */
-function enterMenu(notify = true) {
-  if (notify) online.notifyExit();
+function enterMenu() {
   pendingResult = null;
   stopReplay();
   race.reset();
@@ -918,12 +867,12 @@ function enterMenu(notify = true) {
   deskResults.hide();
   phase = 'menu';
   if (camMode !== 'overview') setCamMode('overview', false);
-  setupBar.show(false);
   audio.setMusic(true);
   title.show(true);
   dock.show(false);
   hud.canvas.style.display = 'none';
   refreshMenus();
+  loadBoard(); // the board may have changed while racing (cached for a short while)
   fitFrame(); // the title card is back: fit the track beside or above it
   layoutSig = layoutSignature();
   swayT = 0;
@@ -961,9 +910,7 @@ canvas.addEventListener('mousedown', (e) => {
   if (e.button === 1) e.preventDefault(); // middle button pans; stop the browser's autoscroll
 });
 canvas.addEventListener('pointerdown', (e) => {
-  // During setup the left button orbits too, since there is no race to throttle yet.
-  const setupDrag = e.button === 0 && phase === 'setup';
-  const orbitable = (e.button === 2 || e.button === 1 || setupDrag) && phase !== 'menu';
+  const orbitable = (e.button === 2 || e.button === 1) && phase !== 'menu';
   if (!orbitable) return;
   if (camMode !== 'free') setCamMode('free'); // a right or middle drag takes the camera
   input.setPointerHeld(false); // a right-drag rotates the view and never touches the throttle
@@ -1041,7 +988,7 @@ canvas.addEventListener('pointermove', (e) => {
   }
 });
 canvas.addEventListener('pointerdown', (e) => {
-  if (e.button !== 0 || phase !== 'race') return; // setup: the left drag orbits; the menu has no car to drive
+  if (e.button !== 0 || phase !== 'race') return; // the menu has no car to drive
   if (touches.size >= 2) return; // the second finger is a camera gesture
   input.setPointerHeld(true, throttleAt(e.clientY));
 });
@@ -1084,7 +1031,7 @@ Object.assign(camFlip.style, {
   backdropFilter: 'blur(8px)', WebkitBackdropFilter: 'blur(8px)', boxShadow: '0 4px 16px rgba(0,0,0,0.35)', touchAction: 'manipulation',
 });
 camFlip.addEventListener('click', () => {
-  if (phase === 'race' || phase === 'setup') cycleCam();
+  if (phase === 'race') cycleCam();
 });
 // A tap here must not count as letting go of the throttle (the gauge listens for pointer-up on the window).
 camFlip.addEventListener('pointerup', (e) => e.stopPropagation());
@@ -1169,10 +1116,10 @@ window.addEventListener('keydown', (e) => {
   else if (e.code === 'KeyM') toggleSound();
   else if (e.code === 'KeyC' && previewOn) cyclePreviewCam();
   else if (e.code === 'Escape' && previewOn) exitPreview();
-  else if (e.code === 'KeyC' && (phase === 'race' || phase === 'setup')) cycleCam();
+  else if (e.code === 'KeyC' && phase === 'race') cycleCam();
   else if (e.code === 'KeyI' && phase === 'race') locateCar();
-  else if (e.code === 'KeyN' && !settingsLocked()) toggleDay();
-  else if (e.code === 'Escape' && (phase === 'race' || phase === 'setup')) {
+  else if (e.code === 'KeyN' && !race.busy) toggleDay();
+  else if (e.code === 'Escape' && phase === 'race') {
     if (!dock.closeOverlays()) enterMenu(); // Esc first closes the instructions or the camera menu
   }
 });
@@ -1202,6 +1149,7 @@ async function selectCircuit(i, { keepPreview = false } = {}) {
     atmos.setTrack(track, TABLE_Y);
     old.dispose();
     activeIndex = i;
+    loadBoard();
     if (previewOn) previewAi.setTrack(track); // the preview keeps lapping the rebuilt circuit
     refit();
     if (window.__slot) window.__slot.track = track;
@@ -1231,13 +1179,11 @@ window.addEventListener('keydown', unlock);
 
 // ---------------------------------------------------------------- HUD data
 let hudThrottle = 0;
-/** "Me" is the host's car (player) except on the guest, where it is the rival car (lane 1). */
 function hudData() {
-  const guest = online.role === 'guest';
-  const me = guest ? 'rival' : 'player';
-  const opp = guest ? 'player' : 'rival';
-  const meCar = guest ? rival : player;
-  const oppCar = guest ? player : rival;
+  const me = 'player';
+  const opp = 'rival';
+  const meCar = player;
+  const oppCar = rival;
   const st = race.state;
   let status;
   if (st === 'READY') status = 'READY \u00b7 PRESS START';
@@ -1249,18 +1195,18 @@ function hudData() {
   const lapTime = (who) => (st === 'RACING' ? race.clock - race.lap[who].lapStart : null);
   return {
     circuit: pendingIndex >= 0 ? 'LOADING' : CIRCUITS[activeIndex].label,
-    modeLabel: online.session ? `ONLINE \u00b7 ${race.laps} LAPS${race.haunted ? ' \u00b7 HAUNTED' : ''}` : race.modeLabel,
+    modeLabel: race.modeLabel,
     status,
     lapsTotal: race.laps,
     throttle: hudThrottle,
     muted: audio.muted,
-    standing: guest ? online.standing() : race.standing(),
+    standing: race.standing(),
     showRival: vs,
     player: {
       speed: meCar.speed,
       lap: Math.min(race.lap[me].count + 1, race.laps),
       lapTime: lapTime(me),
-      bestLap: guest ? race.lap.rival.best : race.personalBest,
+      bestLap: race.personalBest,
       state: meCar.state,
       safeRatio: meCar.state === 'running' ? meCar.safeRatio : 0,
       recovery: meCar.penalty,
@@ -1285,8 +1231,7 @@ refreshMenus();
 function startReplayNow() {
   setFov(BASE_FOV); // the replay saves and restores the fov: give it the normal one
   const { winnerIndex } = pendingResult;
-  const meIndex = online.role === 'guest' ? 1 : 0;
-  const who = race.mode === MODE.TT || winnerIndex === meIndex ? 'YOU' : race.rivalName;
+  const who = race.mode === MODE.TT || winnerIndex === 0 ? 'YOU' : race.rivalName;
   if (replay.start(recorder, winnerIndex)) {
     tween = null;
     spectator.cancel();
@@ -1317,7 +1262,6 @@ renderer.setAnimationLoop(() => {
     fpsSince = nowFps;
   }
   const dt = Math.min(clock.getDelta(), 1 / 20);
-  const now = performance.now() / 1000;
   rig.updateMatrixWorld(true);
 
   // Layout watcher: when the free part of the screen changes (a panel opens, the phone turns), fit again.
@@ -1364,51 +1308,37 @@ renderer.setAnimationLoop(() => {
   if (phase === 'menu') garagePreview.update(dt, renderer);
 
   // Reset: keyboard R or gamepad B.
-  if (state.padStart) (phase === 'menu' ? beginRace() : phase === 'setup' ? readyToRace() : null);
+  if (state.padStart && phase === 'menu') beginRace();
   if (state.padSound) toggleSound();
 
-  // Circuit keys (title screen only; a guest follows the host's choice).
+  // Circuit keys (title screen only, open circuits only).
   switchCooldown = Math.max(0, switchCooldown - dt);
   const cycled = cycleQueued;
   cycleQueued = 0;
   let pick = -1;
-  if (phase === 'menu' && !settingsLocked()) {
-    if (cycled !== 0) pick = (activeIndex + cycled + CIRCUITS.length) % CIRCUITS.length;
-    else if (switchCooldown === 0 && state.circuitIndex >= 0 && state.circuitIndex < CIRCUITS.length) pick = state.circuitIndex;
+  if (phase === 'menu' && !race.busy) {
+    if (cycled !== 0) pick = (activeIndex + cycled + openCount()) % openCount();
+    else if (switchCooldown === 0 && isOpen(state.circuitIndex)) pick = state.circuitIndex;
   }
   if (pick >= 0) {
     switchCooldown = 0.4;
     if (pick !== activeIndex || pendingIndex >= 0) selectCircuit(pick);
   }
 
-  // Simulation. Host and local play run the race; a guest mirrors the host and drives its own car.
-  const guest = online.role === 'guest';
-  const meCar = guest ? rival : player;
-  const oppCar = guest ? player : rival;
-  if (guest && phase === 'race') {
-    online.guestBefore(dt, now);
-    const mine = race.state === 'RACING' ? state.throttle : 0;
-    rival.update(dt, mine);
-    online.guestAfter(dt, now, mine);
-    player.updateLights(Math.min(1, player.speed / (CAR.vmax * player.spec.vmax)));
-    rival.updateLights(state.throttle);
-  } else if (guest) {
-    rival.update(dt, 0);
-  } else {
-    // Race state machine decides throttles; the cars run the same physics either way.
-    const th = race.throttles(dt, state.throttle);
-    // Title preview: count the seconds the choice has stayed put, then let the car lap on its own.
-    if (phase === 'menu' && pendingIndex < 0 && !online.session && !previewSkip && (PREVIEW_AUTO || previewForce)) {
-      previewIdle += dt;
-      if (!previewOn && previewIdle >= PREVIEW_IDLE) startPreview();
-      if (previewOn && player.state !== 'running') stopPreview(); // never expected (the AI keeps under the limit)
-    } else if (previewOn && phase !== 'menu') stopPreview(); // the title preview ends only when leaving the title
-    player.update(dt, previewOn ? previewAi.throttle(player, dt) : th.player);
-    if (race.mode === MODE.VS) rival.update(dt, th.rival);
-    player.updateLights(state.throttle);
-    if (race.mode === MODE.VS) rival.updateLights(th.rival);
-    if (online.role === 'host') online.hostFrame(now, phase === 'race');
-  }
+  // Simulation: the race state machine decides throttles; both cars run the same physics.
+  const meCar = player;
+  const oppCar = rival;
+  const th = race.throttles(dt, state.throttle);
+  // Title preview: count the seconds the choice has stayed put, then let the car lap on its own.
+  if (phase === 'menu' && pendingIndex < 0 && !previewSkip && (PREVIEW_AUTO || previewForce)) {
+    previewIdle += dt;
+    if (!previewOn && previewIdle >= PREVIEW_IDLE) startPreview();
+    if (previewOn && player.state !== 'running') stopPreview(); // never expected (the AI keeps under the limit)
+  } else if (previewOn && phase !== 'menu') stopPreview(); // the title preview ends only when leaving the title
+  player.update(dt, previewOn ? previewAi.throttle(player, dt) : th.player);
+  if (race.mode === MODE.VS) rival.update(dt, th.rival);
+  player.updateLights(state.throttle);
+  if (race.mode === MODE.VS) rival.updateLights(th.rival);
 
   // Replay: record while racing and for the braking moment after the line, then fly the winner's cockpit.
   if (phase === 'race' && (race.state === 'RACING' || (pendingResult && replayWait > 0))) recorder.tick(dt, [player, rival]);
@@ -1449,15 +1379,15 @@ renderer.setAnimationLoop(() => {
       const r = race.result;
       if (!r) return 'FINISH';
       if (r.mode === MODE.TT) return `FINISH \u00b7 ${r.total.toFixed(2)} s`;
-      return r.winner === (isGuest() ? 'rival' : 'player') ? 'YOU WIN' : `${race.rivalName} WINS`;
+      return r.winner === 'player' ? 'YOU WIN' : `${race.rivalName} WINS`;
     },
-    () => !!race.result && (race.result.mode === MODE.TT || race.result.winner === (isGuest() ? 'rival' : 'player')),
+    () => !!race.result && (race.result.mode === MODE.TT || race.result.winner === 'player'),
   );
   updateTrigger(hudThrottle, meCar, phase === 'race' && !replay.active);
 
   spectator.update(dt);
 
-  // Haunted hazards: the kaiju, the spirit beam and the blade. The guest runs them for show; the host decides the hits.
+  // Haunted hazards: the kaiju, the spirit beam and the blade.
   const hazardCars = race.mode === MODE.VS ? cars : [player];
   const shake = hazards.update(dt, race.state === 'RACING' && race.haunted, hazardCars);
   if (!replay.active) camera.position.copy(shake);
@@ -1499,12 +1429,6 @@ renderer.setAnimationLoop(() => {
     if (r.done) stopReplay(true);
   }
 
-  // A guest that stops hearing from the host during a race gives up after a few seconds.
-  if (guest && phase === 'race' && online.lastSnapAge > 6) {
-    toast('Lost connection to the host.');
-    lobby.leaveRoom();
-  }
-
   renderer.render(scene, camera);
 });
 
@@ -1521,7 +1445,7 @@ window.addEventListener('resize', () => {
 if (import.meta.env.DEV) {
   window.__slot = {
     player, rival, ghost, track, race, sparks, audio, renderer, selectCircuit, camera, spectator,
-    getActive: () => activeIndex, startRace, beginRace, enterMenu, toggleSound, input, online, lobby, recorder, replay,
+    getActive: () => activeIndex, startRace, beginRace, enterMenu, toggleSound, input, server, recorder, replay,
     aiProfiles: AI_PROFILES, getPhase: () => phase, home, three: THREE, hazards, atmos,
     getCamMode: () => camMode, locator, chaseStep, preview: (on) => { previewForce = on; if (!on) stopPreview(); }, isPreview: () => previewOn, previewCam: () => PREVIEW_CAMS[previewCam][0], tvStep, tv, rig, throttleAt, view, setCamMode,
     getRefits: () => refitCount, layoutSignature,

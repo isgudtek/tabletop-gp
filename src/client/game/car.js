@@ -53,7 +53,6 @@ export class Car {
     this.wobble = 0; // jolt wobble amount
     this.blinkT = 0; // invulnerability blink time left
     this.isPlayerCar = false;
-    this.kinematic = false; // online opponent: pose comes from the network, monsters and physics must not touch it
     this.ghost = false;
     this.onLap = null;
     this.onDerail = null;
@@ -124,7 +123,7 @@ export class Car {
   /** Slide to the other lane over `dur` seconds, or, when `dist` is given, over that many metres of track (so the car
    *  follows a crossover drawn on the deck at any speed). */
   startSwap(dur = 0.45, dist = 0) {
-    if (this.swap || this.kinematic) return false;
+    if (this.swap) return false;
     const toLane = 1 - this.lane;
     this.swap = { from: this.offset, to: LANE_OFFSETS[toLane], toLane, t: 0, dur, dist };
     return true;
@@ -201,14 +200,12 @@ export class Car {
 
   /** Monster knock: a speed spike and a wobble. */
   jolt(dv) {
-    if (this.kinematic) return;
     this.speed = Math.min(CAR.vmax * this.spec.vmax * 1.2, this.speed + dv);
     this.wobble = 1;
   }
 
   /** Spectral boost: a short top-speed surge after a near miss. */
   boost(seconds) {
-    if (this.kinematic) return;
     this.boostT = Math.max(this.boostT, seconds);
   }
 
@@ -252,7 +249,6 @@ export class Car {
   }
 
   _derail() {
-    if (this.kinematic) return;
     this._stepSwap(0, true); // a lane change in progress finishes: the car comes back in its new lane
     const T = _a;
     this.track.tangentAt(this.u, T);
