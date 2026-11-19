@@ -620,8 +620,8 @@ const boardOpen = document.createElement('button');
 boardOpen.id = 'board-open';
 boardOpen.type = 'button';
 boardOpen.tabIndex = -1;
-boardOpen.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="13.5" r="7.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 9.5v4l2.5 2M9.5 3.5h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
-boardOpen.setAttribute('aria-label', 'Best laps');
+boardOpen.textContent = 'LEADERBOARD';
+boardOpen.setAttribute('aria-label', 'Leaderboard');
 boardOpen.addEventListener('click', () => boardPop.classList.add('on'));
 
 const board = mountBoard((scope) => {

@@ -315,6 +315,7 @@ const STYLE = `
   #preview-cam svg { width: 22px; height: 22px; }
   #title.menu-closed #chrome-foot, #title.menu-closed #board-open { top: auto; bottom: 12px; }
   #title #chrome-foot, #title #board-open { pointer-events: auto; }
+  #board-open { width: auto; height: 48px; padding: 0 16px; border-radius: 24px; font: 700 12px monospace; font-size: 12px; letter-spacing: .1em; color: #fff; white-space: nowrap; }
   #menu-hide { position: absolute; top: 8px; right: 8px; z-index: 3; font: 700 10px monospace; letter-spacing: .1em; padding: 6px 9px; border-radius: 8px;
     cursor: pointer; background: rgba(20,22,34,0.9); color: #e8e2f5; border: 1px solid rgba(190,140,255,0.45); }
   #gas-pad { position: fixed; width: 84px; height: 84px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.55); background: transparent;
