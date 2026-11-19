@@ -117,21 +117,24 @@ function formatLap(ms: number): string {
  * circuit every 10 minutes, so a burst of quick laps makes one post.
  */
 async function announceRecord(user: string, circuit: CircuitKey, lapMs: number): Promise<void> {
-  try {
-    const cooldown = `record-posted:${circuit}`;
-    if (await redis.get(cooldown)) return;
-    await redis.set(cooldown, '1', { expiration: new Date(Date.now() + 10 * 60_000) });
-    const name = circuitNames[circuit] ?? circuit;
-    const time = formatLap(lapMs);
-    await reddit.submitCustomPost({
-      subredditName: context.subredditName ?? '',
-      title: `New fastest lap: ${name} ${time} by u/${user}`,
-      entry: 'default',
-      postData: { kind: 'record', circuit, name, user, time },
-    });
-  } catch (error) {
-    // A failed post must not fail the race that was just saved.
-    console.error('record post failed:', error);
+  const name = circuitNames[circuit] ?? circuit;
+  const time = formatLap(lapMs);
+  // The record circuit is open to race for a week, so the post's CHALLENGE IT! button works for everyone.
+  await redis.set(`challenge:${circuit}`, '1', { expiration: new Date(Date.now() + 7 * 86_400_000) });
+  // Every record is posted. Reddit can fail now and then, so each post is tried up to three times.
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      await reddit.submitCustomPost({
+        subredditName: context.subredditName ?? '',
+        title: `New fastest lap: ${name} ${time} by u/${user}`,
+        entry: 'default',
+        postData: { kind: 'record', circuit, name, user, time },
+      });
+      return;
+    } catch (error) {
+      console.error(`record post attempt ${attempt} failed:`, error);
+      await new Promise((resolve) => setTimeout(resolve, 1000 * attempt));
+    }
   }
 }
 
@@ -185,7 +188,9 @@ api.post('/finish', async (c) => {
     const now = new Date();
     const today = dayKey(now);
     const before = await readProgress(who.userId);
-    if (!isUnlocked(before, race.circuit, today)) return c.json(fail('this circuit is not open today'), 403);
+    // Open if it is unlocked for this player, or if it is the record circuit with an active challenge.
+    const challenged = Boolean(await redis.get(`challenge:${race.circuit}`));
+    if (!isUnlocked(before, race.circuit, today) && !challenged) return c.json(fail('this circuit is not open today'), 403);
 
     // Claim today's unlock. HSETNX is atomic: it returns 1 only for the first race of the day, so two races finishing
     // at the same moment cannot unlock two circuits.

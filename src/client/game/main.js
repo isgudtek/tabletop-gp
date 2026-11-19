@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { context } from '@devvit/web/client';
 import { createTrack, loadCircuit, CIRCUITS, figure8Points, HALF_W } from './track.js';
 import { FALLBACK } from './circuit-data.js';
 import { Car, CAR } from './car.js';
@@ -522,9 +523,18 @@ if (CIRCUITS.length !== CIRCUIT_KEYS.length || CIRCUITS.some((c, i) => c.key !==
   console.error('CIRCUITS (track.js) and CIRCUIT_KEYS (shared/game.ts) are out of step: unlocks will be wrong.');
 }
 const server = { status: 'loading', profile: null, boards: new Map(), boardAt: new Map(), finishNote: [], scope: 'daily', picked: false };
+/** A fastest-lap post opens its circuit for the player who taps CHALLENGE IT! (no locked message). */
+const challengeKey = (() => {
+  const pd = context.postData;
+  return pd?.kind === 'record' && typeof pd.circuit === 'string' && CIRCUIT_KEYS.includes(pd.circuit) ? pd.circuit : null;
+})();
 const boardId = (circuitKey, scope = server.scope) => `${scope}:${circuitKey}`;
 /** Keys of the circuits open now. Offline (no Devvit server) everything is open; before the server answers, Figure-8. */
-const openKeys = () => (server.status === 'offline' ? new Set(CIRCUITS.map((c) => c.key)) : new Set(server.profile?.open ?? ['figure8']));
+const openKeys = () => {
+  const open = server.status === 'offline' ? new Set(CIRCUITS.map((c) => c.key)) : new Set(server.profile?.open ?? ['figure8']);
+  if (challengeKey) open.add(challengeKey);
+  return open;
+};
 const openCount = () => openKeys().size;
 const isOpen = (i) => i >= 0 && i < CIRCUITS.length && openKeys().has(CIRCUITS[i].key);
 const playedToday = () => !!server.profile && server.profile.earnedToday;
@@ -781,7 +791,7 @@ async function loadProgress() {
     server.profile = await fetchProgress();
     server.status = 'ready';
     // Start on today's track, unless the player has already chosen one.
-    const t = todayIndex();
+    const t = challengeKey ? CIRCUITS.findIndex((c) => c.key === challengeKey) : todayIndex();
     if (!server.picked && t >= 0 && t !== activeIndex) selectCircuit(t);
   } catch (err) {
     console.warn('progress: offline,', err.message);
