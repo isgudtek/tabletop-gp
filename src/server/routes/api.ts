@@ -218,9 +218,11 @@ api.post('/finish', async (c) => {
       personalBest = await keepBest(aKey, who.username, race.bestLapMs);
       // A new fastest lap on this circuit (the all-time top spot) is announced in the subreddit.
       newRecord = race.bestLapMs < recordBefore;
+      console.log(`finish: user=${who.username} circuit=${race.circuit} lapMs=${race.bestLapMs} recordBefore=${recordBefore} newRecord=${newRecord} sub=${context.subredditName ?? '?'}`);
     }
     if (newRecord && race.bestLapMs !== null) {
       await announceRecord(who.username, race.circuit, race.bestLapMs);
+      console.log(`record posted for ${race.circuit} by ${who.username}`);
     }
 
     const [daily, allTime] = await Promise.all([
