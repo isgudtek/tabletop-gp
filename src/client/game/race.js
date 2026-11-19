@@ -3,7 +3,7 @@ import { AiDriver, AI_PROFILES } from './ai.js';
 export const MODE = { TT: 'TT', VS: 'VS' };
 export const LAP_OPTIONS = [3, 5];
 
-const fresh = () => ({ count: 0, lapStart: 0, best: null, valid: true });
+const fresh = () => ({ count: 0, lapStart: 0, best: null, valid: true, anyBest: null });
 
 /**
  * Race state machine: READY -> COUNTDOWN (3, 2, 1, GO) -> RACING -> FINISHED.
@@ -188,6 +188,8 @@ export class RaceController {
   _lapDone(who) {
     const L = this.lap[who];
     const t = this.clock - L.lapStart;
+    // Any finished lap counts for the leaderboard, even with a derail. The clean best is kept for the results card.
+    if (this.state === 'RACING' && t > 1) L.anyBest = L.anyBest === null ? t : Math.min(L.anyBest, t);
     if (this.state === 'RACING') {
       if (who === 'player' && L.valid && t > 1) {
         L.best = L.best === null ? t : Math.min(L.best, t);
@@ -229,6 +231,7 @@ export class RaceController {
       laps: this.laps,
       total: this.elapsed,
       playerBest: this.lap.player.best,
+      playerAnyBest: this.lap.player.anyBest,
       rivalBest: this.lap.rival.best,
       rivalName: this.rivalName,
     };

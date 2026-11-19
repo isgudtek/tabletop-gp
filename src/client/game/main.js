@@ -810,7 +810,7 @@ async function submitFinish(result) {
     const r = await postFinish({
       circuit: circuit.key,
       laps: result.laps,
-      bestLapMs: result.playerBest == null ? null : Math.round(result.playerBest * 1000),
+      bestLapMs: result.playerAnyBest == null ? null : Math.round(result.playerAnyBest * 1000),
       totalMs: Math.round(result.total * 1000),
     });
     server.profile = r.progress;
@@ -819,7 +819,7 @@ async function submitFinish(result) {
       server.boardAt.set(boardId(circuit.key, b.scope), Date.now());
     }
     const lines = [];
-    if (result.playerBest == null) lines.push('No clean lap this time: a derail spoils the lap.');
+    if (result.playerAnyBest == null) lines.push('No lap finished this time.');
     else {
       if (r.daily.me) lines.push(`${r.dailyBest ? 'New best today!' : 'Your best today:'} #${r.daily.me.rank} on today's board`);
       if (r.allTime.me) lines.push(`${r.personalBest ? 'New personal best!' : 'Your all-time best:'} #${r.allTime.me.rank} on the all-time board`);
