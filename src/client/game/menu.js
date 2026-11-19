@@ -291,6 +291,10 @@ const STYLE = `
   border: 1px solid rgba(255,255,255,0.12); background: rgba(20,22,34,0.8); color: #d8d0ea; }
 #garage-pop .gcars button.on { background: rgba(92,46,160,0.6); border-color: #b48cff; color: #fff; }
 #garage-pop .close { font: 700 12px monospace; padding: 6px 12px; border-radius: 8px; cursor: pointer; background: rgba(20,22,34,0.8); color: #d8d0ea; border: 1px solid rgba(255,255,255,0.12); }
+#garage-pop .gpick { display: grid; grid-template-columns: 34px 1fr 34px; align-items: center; gap: 8px; }
+#garage-pop .gpick .arrow { height: 60px; padding: 0; font-size: 14px; border-radius: 8px; cursor: pointer; color: #e8e2f5; background: rgba(20,22,34,0.85); border: 1px solid rgba(190,140,255,0.45); }
+#garage-pop .gpick .arrow:hover { border-color: #b48cff; }
+#garage-pop .gname { font: 700 14px monospace; letter-spacing: .12em; text-align: center; color: #f4f6ff; margin: 2px 0 6px; }
 /* Phones: round race-style buttons outside the menu, a collapsible title card, the GAS pad and the logo in the preview. */
 #gas-pad, #menu-peek, #intro-logo { display: none; }
 @media (max-width: 760px) {
@@ -417,8 +421,12 @@ export function mountTitle(actions, drawPreview, circuits, garage) {
     <div class="head"><h2>GARAGE</h2><button class="close">CLOSE</button></div>
     <div class="garage">
       <div class="gh">YOUR CAR <span>(the rival picks another)</span></div>
-      <div class="gcars"></div>
-      <div class="gprev"></div>
+      <div class="gname"></div>
+      <div class="gpick">
+        <button class="arrow" data-g="prev" aria-label="Previous car">&#9664;</button>
+        <div class="gprev"></div>
+        <button class="arrow" data-g="next" aria-label="Next car">&#9654;</button>
+      </div>
       <div class="gstats"></div>
     </div></div>`;
   document.body.appendChild(garagePop);
@@ -428,15 +436,9 @@ export function mountTitle(actions, drawPreview, circuits, garage) {
     if (e.target === garagePop) garagePop.style.display = 'none';
   });
   q('[data-act=garage]').addEventListener('click', () => (garagePop.style.display = 'flex'));
-  const gcars = gq('.gcars');
-  const carButtons = garage.models.map((m) => {
-    const b = document.createElement('button');
-    b.textContent = m.name;
-    b.dataset.key = m.key;
-    b.addEventListener('click', () => actions.selectCar(m.key));
-    gcars.appendChild(b);
-    return b;
-  });
+  const gname = gq('.gname');
+  gq('[data-g=prev]').addEventListener('click', () => actions.cycleCar(-1));
+  gq('[data-g=next]').addEventListener('click', () => actions.cycleCar(1));
   gq('.gprev').appendChild(garage.canvas);
   const statRows = {};
   const gstats = gq('.gstats');
@@ -522,10 +524,7 @@ export function mountTitle(actions, drawPreview, circuits, garage) {
       h.classList.toggle('on', !!s.haunted);
       const chosen = garage.models.find((m) => m.key === s.playerModel);
       q('[data-act=garage]').textContent = `${chosen.name}  \u203A`;
-      carButtons.forEach((b) => {
-        b.classList.toggle('on', b.dataset.key === s.playerModel);
-        b.disabled = s.busy;
-      });
+      gname.textContent = chosen.name;
       for (const k of ['top', 'accel', 'grip']) statRows[k].style.width = `${chosen.stats[k]}%`;
     },
   };

@@ -18,7 +18,7 @@ import { AI_PROFILES, AiDriver } from './ai.js';
 import { CarLocator } from './locator.js';
 import { Atmosphere, decorateCar } from './atmosphere.js';
 import { CockpitTV } from './cockpit.js';
-import { CAR_MODELS, CAR_KEYS, GaragePreview } from './cars.js';
+import { CAR_MODELS, CAR_KEYS, GaragePreview, loadKenneyModels } from './cars.js';
 import { Monsters } from './monsters.js';
 import { sampleTrack, safeRect, boxCentre, bestYaw, fitView } from './framing.js';
 import { buildTvCameras, zoneOf, tvFov, TV_HOLD } from './tvcams.js';
@@ -98,6 +98,8 @@ let tvAcc = 0;
 
 const CAR_SCALE = 0.77; // cars at 77% of their model size (10 % bigger than 70 %); the physics still runs on the track
 // Garage: the player picks a car; the AI rival takes a different one at the start of each race.
+// The three glTF cars load before the cars are built (the loader is on screen meanwhile).
+await loadKenneyModels(import.meta.env.BASE_URL);
 let playerModel = 'formula';
 let rivalModel = 'coupe';
 const player = new Car(track, { lane: 0, world, model: playerModel });
@@ -466,14 +468,22 @@ function updateCameraTween(dt) {
 // ---------------------------------------------------------------- race: controller and menus
 let phase = 'menu'; // 'menu' (title screen and orbit) | 'race'
 
+/** Put a car on the player's choice. Guarded while a race is on, like the old garage buttons. */
+function selectCarNow(key) {
+  if (race.busy) return;
+  playerModel = key;
+  swapCarModel(player, key);
+  garagePreview.setModel(key);
+  refreshMenus();
+}
+
 const title = mountTitle(
   {
-    selectCar: (key) => {
-      if (race.busy) return;
-      playerModel = key;
-      swapCarModel(player, key);
-      garagePreview.setModel(key);
-      refreshMenus();
+    selectCar: (key) => selectCarNow(key),
+    // Arrows in the garage: step through the cars, wrapping round.
+    cycleCar: (d) => {
+      const i = CAR_KEYS.indexOf(playerModel);
+      selectCarNow(CAR_KEYS[(i + d + CAR_KEYS.length) % CAR_KEYS.length] ?? playerModel);
     },
     // Every circuit can be browsed and previewed; a locked one shows a padlock and cannot be raced.
     prev: () => stepRail(-1),

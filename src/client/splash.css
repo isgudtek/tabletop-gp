@@ -33,6 +33,10 @@
 .today { display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .today[hidden] { display: none; }
 .today .kicker { color: #ff6a33; font: 700 11px monospace; letter-spacing: .2em; }
+.record { display: flex; flex-direction: column; align-items: center; gap: 4px; font: 700 14px monospace; color: #ffffff; }
+.record[hidden] { display: none; }
+.record .record-head { color: #ff6a33; letter-spacing: .2em; font-size: 12px; }
+.record #rec-time { font-size: 22px; }
 .today .shape { width: min(300px, 92vw); height: auto; object-fit: contain; border-radius: 0; background: none; }
 .today .circuit-name { color: #ffffff; font: 700 15px monospace; text-align: center; }
 .subtitle {

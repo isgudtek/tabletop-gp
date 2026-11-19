@@ -16,12 +16,21 @@ startButton.addEventListener('click', (e) => {
  * splash shows the art alone. Other posts show only the subtitle and Play.
  */
 function showTodaysCircuit(): void {
-  const data = context.postData as { circuit?: unknown } | undefined;
+  const data = context.postData as { circuit?: unknown; kind?: unknown; user?: unknown; time?: unknown } | undefined;
   const key = typeof data?.circuit === 'string' && /^[a-z0-9-]+$/.test(data.circuit) ? data.circuit : null;
   if (!key) return;
   const box = document.getElementById('today') as HTMLDivElement;
   const img = document.getElementById('shape') as HTMLImageElement;
   img.src = `./circuits/${key}.png`;
   box.hidden = false;
+  // A fastest-lap post: the record line under the art (name and time are checked before they are shown).
+  if (data?.kind === 'record') {
+    const user = typeof data.user === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(data.user) ? data.user : '';
+    const time = typeof data.time === 'string' && /^\d{1,2}:\d{2}\.\d{3}$/.test(data.time) ? data.time : '';
+    const rec = document.getElementById('record') as HTMLDivElement;
+    document.getElementById('rec-user')!.textContent = user ? `u/${user}` : '';
+    document.getElementById('rec-time')!.textContent = time;
+    rec.hidden = false;
+  }
 }
 showTodaysCircuit();

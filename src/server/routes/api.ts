@@ -14,6 +14,7 @@ import {
   circuitOfDay,
   newProgress,
 } from '../../shared/game';
+import { circuitNames } from '../../shared/circuit-names';
 import type {
   BoardScope,
   CircuitKey,
@@ -104,6 +105,36 @@ async function viewer(): Promise<{ userId: string; username: string } | null> {
 
 const fail = (message: string): ErrorResponse => ({ type: 'error', message });
 
+/** m:ss.mmm, the way the boards show a lap. */
+function formatLap(ms: number): string {
+  const minutes = Math.floor(ms / 60_000);
+  const seconds = ((ms % 60_000) / 1000).toFixed(3).padStart(6, '0');
+  return `${minutes}:${seconds}`;
+}
+
+/**
+ * Posts a new fastest lap in the subreddit, with the circuit art, the player and the time. At most one record post per
+ * circuit every 10 minutes, so a burst of quick laps makes one post.
+ */
+async function announceRecord(user: string, circuit: CircuitKey, lapMs: number): Promise<void> {
+  try {
+    const cooldown = `record-posted:${circuit}`;
+    if (await redis.get(cooldown)) return;
+    await redis.set(cooldown, '1', { expiration: new Date(Date.now() + 10 * 60_000) });
+    const name = circuitNames[circuit] ?? circuit;
+    const time = formatLap(lapMs);
+    await reddit.submitCustomPost({
+      subredditName: context.subredditName ?? '',
+      title: `Fastest lap: ${name} ${time} by u/${user}`,
+      entry: 'default',
+      postData: { kind: 'record', circuit, name, user, time },
+    });
+  } catch (error) {
+    // A failed post must not fail the race that was just saved.
+    console.error('record post failed:', error);
+  }
+}
+
 api.get('/progress', async (c) => {
   try {
     const who = await viewer();
@@ -171,11 +202,20 @@ api.post('/finish', async (c) => {
 
     let dailyBest = false;
     let personalBest = false;
+    let newRecord = false;
     if (race.bestLapMs !== null) {
       const dKey = dailyBoardKey(today, race.circuit);
       dailyBest = await keepBest(dKey, who.username, race.bestLapMs);
       await redis.expire(dKey, Math.ceil(DAY_KEYS_KEEP_MS / 1000));
-      personalBest = await keepBest(allBoardKey(race.circuit), who.username, race.bestLapMs);
+      const aKey = allBoardKey(race.circuit);
+      const top = await redis.zRange(aKey, 0, 0, { by: 'rank' });
+      const recordBefore = top[0]?.score ?? Infinity;
+      personalBest = await keepBest(aKey, who.username, race.bestLapMs);
+      // A new fastest lap on this circuit (the all-time top spot) is announced in the subreddit.
+      newRecord = race.bestLapMs < recordBefore;
+    }
+    if (newRecord && race.bestLapMs !== null) {
+      await announceRecord(who.username, race.circuit, race.bestLapMs);
     }
 
     const [daily, allTime] = await Promise.all([
