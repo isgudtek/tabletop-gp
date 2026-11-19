@@ -660,7 +660,7 @@ introLogo.src = 'logo.webp';
 introLogo.alt = 'TABLETOP GP';
 document.body.appendChild(introLogo);
 
-// GAS: a round pad under the throttle gauge (race only, phones). Press it and slide up for more throttle.
+// GAS: a round pad under the throttle gauge (race only, phones). Holding it is full throttle, like holding Shift.
 const gasPad = document.createElement('div');
 gasPad.id = 'gas-pad';
 gasPad.textContent = 'GAS';
@@ -668,19 +668,12 @@ gasPad.setAttribute('role', 'button');
 gasPad.setAttribute('aria-label', 'Throttle: press and slide up');
 document.body.appendChild(gasPad);
 let gasPointer = -1;
-const gasThrottle = (e) => {
-  const r = gasPad.getBoundingClientRect();
-  return Math.min(1, Math.max(0, (r.bottom - e.clientY) / r.height));
-};
 gasPad.addEventListener('pointerdown', (e) => {
   if (phase !== 'race') return;
   gasPointer = e.pointerId;
   gasPad.setPointerCapture(e.pointerId);
-  input.setPointerHeld(true, gasThrottle(e));
+  input.setPointerHeld(true, 1); // like holding Shift: full throttle while the pad is held
   e.preventDefault();
-});
-gasPad.addEventListener('pointermove', (e) => {
-  if (e.pointerId === gasPointer) input.setPointerHeld(true, gasThrottle(e));
 });
 const gasEnd = (e) => {
   if (e.pointerId !== gasPointer) return;
@@ -1212,7 +1205,7 @@ camFlip.id = 'camflip';
 camFlip.type = 'button';
 camFlip.title = 'Next camera (C)';
 camFlip.setAttribute('aria-label', 'Next camera');
-camFlip.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3 10h18v10H3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M3 10l2.2-5.2h3.6L6.6 10M9.3 10l2.2-5.2h3.6L12.9 10M15.6 10l2.2-5.2h3.6L19.2 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>';
+camFlip.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg>';
 Object.assign(camFlip.style, {
   position: 'fixed', top: 'calc(27vh - 60px)', width: '48px', height: '48px', borderRadius: '50%', display: 'none', placeItems: 'center',
   padding: '0', cursor: 'pointer', zIndex: '9', color: '#e8e2f5', background: 'rgba(12,14,24,0.72)', border: '1px solid rgba(190,140,255,0.45)',
