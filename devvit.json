@@ -46,6 +46,13 @@
         "location": "subreddit",
         "forUserType": "moderator",
         "endpoint": "/internal/menu/circuit-simulate"
+      },
+      {
+        "label": "Wipe records",
+        "description": "tabletop-gp",
+        "location": "subreddit",
+        "forUserType": "moderator",
+        "endpoint": "/internal/menu/wipe-records"
       }
     ]
   },

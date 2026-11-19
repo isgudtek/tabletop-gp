@@ -3,7 +3,7 @@ import type { Context } from 'hono';
 import type { UiResponse } from '@devvit/web/shared';
 import { context, redis, reddit } from '@devvit/web/server';
 import type { TaskRequest, TaskResponse } from '@devvit/web/server';
-import { circuitOfDay, dayKey } from '../../shared/game';
+import { CIRCUIT_KEYS, circuitOfDay, dayKey } from '../../shared/game';
 import type { CircuitKey } from '../../shared/game';
 import { circuitNames } from '../../shared/circuit-names';
 
@@ -43,6 +43,26 @@ circuit.post('/scheduler/daily-circuit', async (c) => {
   } catch (error) {
     console.error('daily circuit failed:', error);
     return c.json<TaskResponse>({ status: 'error', message: 'daily circuit failed' }, 500);
+  }
+});
+
+/**
+ * Moderator menu: clears every record in this subreddit's installation: the all-time boards, the daily boards of the
+ * last four days, and the challenge flags. Player progress (unlocked tracks, streaks) is not touched.
+ */
+circuit.post('/menu/wipe-records', async (c) => {
+  try {
+    const keys: string[] = [];
+    for (const k of CIRCUIT_KEYS) keys.push(`lb:${k}`, `challenge:${k}`);
+    for (let d = 0; d < 4; d++) {
+      const day = dayKey(new Date(Date.now() - d * 86_400_000));
+      for (const k of CIRCUIT_KEYS) keys.push(`lbd:${day}:${k}`);
+    }
+    await redis.del(...keys);
+    return c.json<UiResponse>({ showToast: { text: 'All records wiped in this subreddit', appearance: 'success' } }, 200);
+  } catch (error) {
+    console.error('wipe records failed:', error);
+    return c.json<UiResponse>({ showToast: { text: 'Could not wipe the records', appearance: 'neutral' } }, 500);
   }
 });
 
