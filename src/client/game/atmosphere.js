@@ -358,11 +358,11 @@ export class Atmosphere {
     const cell = 256 / cells;
     for (let y = 0; y < cells; y++) {
       for (let x = 0; x < cells; x++) {
-        tg.fillStyle = (x + y) % 2 ? '#ece8f4' : '#dcd5ea';
+        tg.fillStyle = (x + y) % 2 ? '#1c1d24' : '#101116';
         tg.fillRect(x * cell, y * cell, cell, cell);
       }
     }
-    tg.strokeStyle = '#b9b0c8';
+    tg.strokeStyle = '#3a3c48';
     tg.lineWidth = 3;
     for (let i = 0; i <= cells; i++) {
       tg.beginPath(); tg.moveTo(i * cell, 0); tg.lineTo(i * cell, 256); tg.stroke();
