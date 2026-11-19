@@ -650,7 +650,7 @@ let menuOpen = false;
 const menuPeek = document.createElement('button');
 menuPeek.id = 'menu-peek';
 menuPeek.type = 'button';
-menuPeek.textContent = 'CLICK TO PLAY';
+menuPeek.textContent = 'CLICK ANYWHERE TO PLAY';
 menuPeek.addEventListener('click', () => {
   menuOpen = true;
   applyMenu();

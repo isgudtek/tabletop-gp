@@ -308,7 +308,7 @@ const STYLE = `
   #title .card { transition: transform 0.35s ease; }
   #title.menu-closed .card { transform: translateY(110%); pointer-events: none; }
   #menu-peek { position: fixed; inset: 0; height: auto; border: 0; z-index: 11; color: #fff; font: 700 14px monospace; letter-spacing: .2em;
-    cursor: pointer; background: rgba(5,6,10,0.18); display: none; align-items: center; justify-content: center; }
+    cursor: pointer; background: rgba(5,6,10,0.18); display: none; justify-content: center; align-items: flex-start; padding-top: 70vh; box-sizing: border-box; }
   #preview-cam { position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%); width: 48px; height: 48px; border-radius: 50%; z-index: 26;
     display: none; place-items: center; cursor: pointer; padding: 0; color: #e8e2f5; background: rgba(12,14,24,0.72); border: 1px solid rgba(190,140,255,0.45);
     box-shadow: 0 4px 16px rgba(0,0,0,0.35); pointer-events: auto; }
