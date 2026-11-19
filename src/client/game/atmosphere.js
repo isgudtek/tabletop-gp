@@ -350,6 +350,92 @@ export class Atmosphere {
     ceiling.position.set(0, ROOM_H, 0);
     ceiling.rotation.x = Math.PI / 2;
     this.room.add(ceiling);
+    // Floor: pale tiles across the room, so the room has a floor instead of the sky showing through.
+    const tileCanvas = document.createElement('canvas');
+    tileCanvas.width = tileCanvas.height = 256;
+    const tg = tileCanvas.getContext('2d');
+    const cells = 4;
+    const cell = 256 / cells;
+    for (let y = 0; y < cells; y++) {
+      for (let x = 0; x < cells; x++) {
+        tg.fillStyle = (x + y) % 2 ? '#ece8f4' : '#dcd5ea';
+        tg.fillRect(x * cell, y * cell, cell, cell);
+      }
+    }
+    tg.strokeStyle = '#b9b0c8';
+    tg.lineWidth = 3;
+    for (let i = 0; i <= cells; i++) {
+      tg.beginPath(); tg.moveTo(i * cell, 0); tg.lineTo(i * cell, 256); tg.stroke();
+      tg.beginPath(); tg.moveTo(0, i * cell); tg.lineTo(256, i * cell); tg.stroke();
+    }
+    const tileTex = new THREE.CanvasTexture(tileCanvas);
+    tileTex.colorSpace = THREE.SRGBColorSpace;
+    tileTex.wrapS = tileTex.wrapT = THREE.RepeatWrapping;
+    tileTex.repeat.set(ROOM_HALF, ROOM_HALF); // each tile is 0.5 m
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(ROOM_HALF * 2, ROOM_HALF * 2),
+      new THREE.MeshStandardMaterial({ map: tileTex, roughness: 0.8, side: THREE.DoubleSide }),
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = 0.002;
+    floor.receiveShadow = true;
+    this.room.add(floor);
+
+    // Four small posters with dark frames, two per wall. Drawn in code, so no image files are needed.
+    const posterSpecs = [
+      ['FAST LAPS', '#ffd9e6', '#7a2b4f'],
+      ['SLOT CARS', '#d9f0ff', '#1f4f7a'],
+      ['NEW TRACK', '#fff3c4', '#7a5a10'],
+      ['CHALLENGE', '#e3ffe4', '#1f6b2e'],
+    ];
+    const posterTexture = (title, bg, fg) => {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 704;
+      const g = c.getContext('2d');
+      g.fillStyle = bg;
+      g.fillRect(0, 0, 512, 704);
+      g.fillStyle = fg;
+      g.fillRect(0, 0, 512, 22);
+      g.fillRect(0, 682, 512, 22);
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.font = '900 64px Arial, Helvetica, sans-serif';
+      g.fillText(title, 256, 300);
+      g.font = '700 30px monospace';
+      g.fillText('TABLETOP GP', 256, 380);
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    };
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x3a3340, roughness: 0.6, side: THREE.DoubleSide });
+    const PW = 1.0;
+    const PH = 1.4;
+    const wallsForPosters = [
+      { at: (s) => [s, -ROOM_HALF + 0.03], ry: 0 },
+      { at: (s) => [s, ROOM_HALF - 0.03], ry: Math.PI },
+      { at: (s) => [-ROOM_HALF + 0.03, s], ry: Math.PI / 2 },
+      { at: (s) => [ROOM_HALF - 0.03, s], ry: -Math.PI / 2 },
+    ];
+    let posterIndex = 0;
+    for (const w of wallsForPosters) {
+      for (const along of [-2.8, 2.8]) {
+        const [x, z] = w.at(along);
+        const [title, bg, fg] = posterSpecs[posterIndex % posterSpecs.length] ?? posterSpecs[0];
+        posterIndex++;
+        const frame = new THREE.Mesh(new THREE.PlaneGeometry(PW + 0.12, PH + 0.12), frameMat);
+        const art = new THREE.Mesh(
+          new THREE.PlaneGeometry(PW, PH),
+          new THREE.MeshStandardMaterial({ map: posterTexture(title, bg, fg), roughness: 0.9, side: THREE.DoubleSide }),
+        );
+        frame.position.set(x, 2.2, z);
+        frame.rotation.y = w.ry;
+        // The art sits a hair in front of the frame, on the room side.
+        art.position.set(x + Math.sin(w.ry) * 0.01, 2.2, z + Math.cos(w.ry) * 0.01);
+        art.rotation.y = w.ry;
+        this.room.add(frame, art);
+      }
+    }
     scene.add(this.room);
     this.sunDisc.visible = this.sunHalo.visible = false;
     this.bolt = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0xe6fbff, transparent: true, opacity: 0, fog: false, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));

@@ -525,7 +525,7 @@ if (CIRCUITS.length !== CIRCUIT_KEYS.length || CIRCUITS.some((c, i) => c.key !==
 const server = { status: 'loading', profile: null, boards: new Map(), boardAt: new Map(), finishNote: [], scope: 'daily', picked: false };
 /** A fastest-lap post opens its circuit for the player who taps CHALLENGE IT! (no locked message). */
 const challengeKey = (() => {
-  const pd = context.postData;
+  const pd = context?.postData;
   return pd?.kind === 'record' && typeof pd.circuit === 'string' && CIRCUIT_KEYS.includes(pd.circuit) ? pd.circuit : null;
 })();
 const boardId = (circuitKey, scope = server.scope) => `${scope}:${circuitKey}`;
