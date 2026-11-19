@@ -21,7 +21,11 @@ function showTodaysCircuit(): void {
   if (!key) return;
   const box = document.getElementById('today') as HTMLDivElement;
   const img = document.getElementById('shape') as HTMLImageElement;
-  img.src = `./circuits/${key}.png`;
+  img.src = data?.kind === 'record' ? `./circuits-record/${key}.png` : `./circuits/${key}.png`;
+  if (data?.kind === 'record') {
+    const label = startButton.querySelector('.label');
+    if (label) label.textContent = 'CHALLENGE IT!';
+  }
   box.hidden = false;
   // A fastest-lap post: the record line under the art (name and time are checked before they are shown).
   if (data?.kind === 'record') {

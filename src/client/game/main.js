@@ -574,6 +574,7 @@ document.head.appendChild(lockCss);
 document.body.appendChild(lockEl);
 document.body.appendChild(tipEl);
 function updateLock() {
+  previewCamBtn.style.display = narrow.matches && phase === 'menu' && previewOn && title.el.classList.contains('menu-closed') ? 'grid' : 'none';
   const locked = phase === 'menu' && !isOpen(activeIndex) && pendingIndex < 0;
   const tipping = phase === 'menu' && previewOn && isOpen(activeIndex) && pendingIndex < 0;
   lockEl.style.display = locked ? 'flex' : 'none';
@@ -622,7 +623,6 @@ boardOpen.tabIndex = -1;
 boardOpen.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="13.5" r="7.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 9.5v4l2.5 2M9.5 3.5h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
 boardOpen.setAttribute('aria-label', 'Best laps');
 boardOpen.addEventListener('click', () => boardPop.classList.add('on'));
-title.el.querySelector('.card').appendChild(boardOpen);
 
 const board = mountBoard((scope) => {
   server.scope = scope;
@@ -662,6 +662,28 @@ function applyMenu() {
 }
 narrow.addEventListener('change', applyMenu);
 applyMenu();
+
+// SOUND (left) and BEST LAPS (right) live on the title screen, outside the card, so they stay put when the card slides
+// away. Phones put them in the title layer; desktop keeps them in the card.
+const chromeFoot = title.el.querySelector('.foot');
+chromeFoot.id = 'chrome-foot';
+function placeChromeButtons() {
+  const host = narrow.matches ? title.el : title.el.querySelector('.card');
+  host.appendChild(chromeFoot);
+  host.appendChild(boardOpen);
+}
+narrow.addEventListener('change', placeChromeButtons);
+placeChromeButtons();
+
+// Phones: a round camera button in the preview, bottom centre. Same as the C key: it steps through the preview cameras.
+const previewCamBtn = document.createElement('button');
+previewCamBtn.id = 'preview-cam';
+previewCamBtn.type = 'button';
+previewCamBtn.tabIndex = -1;
+previewCamBtn.setAttribute('aria-label', 'Switch camera');
+previewCamBtn.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg>';
+previewCamBtn.addEventListener('click', () => cyclePreviewCam());
+title.el.appendChild(previewCamBtn);
 
 // The logo in the middle of the preview, where the tips blink, whenever no tip or lock is showing (phones only).
 const introLogo = document.createElement('img');

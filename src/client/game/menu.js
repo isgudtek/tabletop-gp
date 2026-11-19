@@ -307,8 +307,14 @@ const STYLE = `
   #title .foot button svg, #board-open svg { width: 22px; height: 22px; }
   #title .card { transition: transform 0.35s ease; }
   #title.menu-closed .card { transform: translateY(110%); pointer-events: none; }
-  #menu-peek { position: fixed; left: 0; right: 0; bottom: 0; height: 64px; border: 0; z-index: 24; color: #fff; font: 700 14px monospace;
-    letter-spacing: .2em; cursor: pointer; background: linear-gradient(transparent, rgba(5,6,10,0.85)); padding-bottom: 14px; }
+  #menu-peek { position: fixed; inset: 0; height: auto; border: 0; z-index: 11; color: #fff; font: 700 14px monospace; letter-spacing: .2em;
+    cursor: pointer; background: rgba(5,6,10,0.18); display: none; align-items: center; justify-content: center; }
+  #preview-cam { position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%); width: 48px; height: 48px; border-radius: 50%; z-index: 26;
+    display: none; place-items: center; cursor: pointer; padding: 0; color: #e8e2f5; background: rgba(12,14,24,0.72); border: 1px solid rgba(190,140,255,0.45);
+    box-shadow: 0 4px 16px rgba(0,0,0,0.35); pointer-events: auto; }
+  #preview-cam svg { width: 22px; height: 22px; }
+  #title.menu-closed #chrome-foot, #title.menu-closed #board-open { top: auto; bottom: 12px; }
+  #title #chrome-foot, #title #board-open { pointer-events: auto; }
   #menu-hide { position: absolute; top: 8px; right: 8px; z-index: 3; font: 700 10px monospace; letter-spacing: .1em; padding: 6px 9px; border-radius: 8px;
     cursor: pointer; background: rgba(20,22,34,0.9); color: #e8e2f5; border: 1px solid rgba(190,140,255,0.45); }
   #gas-pad { position: fixed; width: 84px; height: 84px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.55); background: transparent;

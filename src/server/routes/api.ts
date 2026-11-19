@@ -125,7 +125,7 @@ async function announceRecord(user: string, circuit: CircuitKey, lapMs: number):
     const time = formatLap(lapMs);
     await reddit.submitCustomPost({
       subredditName: context.subredditName ?? '',
-      title: `Fastest lap: ${name} ${time} by u/${user}`,
+      title: `New fastest lap: ${name} ${time} by u/${user}`,
       entry: 'default',
       postData: { kind: 'record', circuit, name, user, time },
     });
