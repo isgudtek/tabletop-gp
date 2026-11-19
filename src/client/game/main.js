@@ -682,7 +682,7 @@ gasPad.addEventListener('pointerdown', (e) => {
   if (phase !== 'race') return;
   gasPointer = e.pointerId;
   gasPad.setPointerCapture(e.pointerId);
-  input.setPointerHeld(true, 1); // like holding Shift: full throttle while the pad is held
+  input.setPointerHeld(true, gasLimit); // like holding Shift: full throttle, or the limiter's cap
   e.preventDefault();
 });
 const gasEnd = (e) => {
@@ -1209,6 +1209,37 @@ const triggerMark = document.createElement('div'); // the grip limit tint at the
 Object.assign(triggerMark.style, { position: 'absolute', left: '0', right: '0', top: '0', height: '100%', pointerEvents: 'none' });
 trigger.append(triggerFill, triggerMark);
 document.body.appendChild(trigger);
+
+// Phones: the limiter on the gauge. It starts at the top (full throttle). Drag it down to cap the throttle that GAS gives.
+let gasLimit = 1;
+const limiterEl = document.createElement('div');
+limiterEl.id = 'limiter';
+limiterEl.setAttribute('aria-label', 'Max throttle for GAS: drag down to limit');
+limiterEl.innerHTML = '<span style="display:block;margin-top:13px;height:3px;border-radius:2px;background:#ffd400;box-shadow:0 0 6px rgba(255,212,0,0.7)"></span>';
+Object.assign(limiterEl.style, { position: 'absolute', left: '-8px', right: '-8px', height: '28px', cursor: 'ns-resize', touchAction: 'none', pointerEvents: 'auto', display: 'none' });
+trigger.appendChild(limiterEl);
+const setGasLimit = (v) => {
+  gasLimit = Math.min(1, Math.max(0.2, v));
+  limiterEl.style.top = `calc(${(1 - gasLimit) * 100}% - 14px)`;
+};
+setGasLimit(1);
+let limiterPointer = -1;
+limiterEl.addEventListener('pointerdown', (e) => {
+  limiterPointer = e.pointerId;
+  limiterEl.setPointerCapture(e.pointerId);
+  e.preventDefault();
+  e.stopPropagation();
+});
+limiterEl.addEventListener('pointermove', (e) => {
+  if (e.pointerId !== limiterPointer) return;
+  const r = trigger.getBoundingClientRect();
+  setGasLimit((r.bottom - e.clientY) / r.height);
+});
+const limiterEnd = (e) => {
+  if (e.pointerId === limiterPointer) limiterPointer = -1;
+};
+limiterEl.addEventListener('pointerup', limiterEnd);
+limiterEl.addEventListener('pointercancel', limiterEnd);
 // Phones: a round camera button just above the gauge, under the same thumb. One tap = the C key (next camera).
 const camFlip = document.createElement('button');
 camFlip.id = 'camflip';
@@ -1254,6 +1285,7 @@ function updateTrigger(throttle, car, show) {
   camFlip.style.display = show && compactQ.matches ? 'grid' : 'none';
   locBtn.style.display = camFlip.style.display;
   gasPad.style.display = show && compactQ.matches ? 'flex' : 'none';
+  limiterEl.style.display = show && compactQ.matches ? 'block' : 'none';
   if (!show) return;
   triggerFill.style.height = `${Math.round(throttle * 100)}%`;
   const off = car.state !== 'running';
