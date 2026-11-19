@@ -1205,9 +1205,9 @@ function placeChrome() {
     const tTop = btnTop + 58;
     // The two round buttons (locate above, camera below) sit bottom-left, above the FPS readout, so one thumb can
     // steer and the other can switch the camera. The throttle gauge keeps the right edge.
-    Object.assign(locBtn.style, { top: 'auto', bottom: '86px', left: '8px', right: 'auto' });
+    Object.assign(locBtn.style, { top: 'auto', bottom: '82px', left: '8px', right: 'auto' });
     Object.assign(trigger.style, { top: `${Math.round(tTop)}px`, height: `${Math.round(Math.max(80, Math.min(0.46 * H, H - tTop - 74)))}px` });
-    Object.assign(camFlip.style, { top: 'auto', bottom: '30px', left: '8px', right: 'auto' });
+    Object.assign(camFlip.style, { top: 'auto', bottom: '26px', left: '8px', right: 'auto' });
   } else {
     Object.assign(trigger.style, { top: '27vh', height: '46vh' });
   }
