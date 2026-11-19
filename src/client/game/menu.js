@@ -2,6 +2,9 @@
  * Menus: title screen, garage, circuit chooser (with daily unlocks), leaderboard, results.
  */
 
+const SPEAKER_ON = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 10h4l5-4v12l-5-4H4z" fill="currentColor"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+const SPEAKER_OFF = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 10h4l5-4v12l-5-4H4z" fill="currentColor"/><path d="M16.5 9.5l5 5M21.5 9.5l-5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+
 const BTN_STYLE = {
   font: '700 13px monospace',
   padding: '8px 10px',
@@ -288,6 +291,28 @@ const STYLE = `
   border: 1px solid rgba(255,255,255,0.12); background: rgba(20,22,34,0.8); color: #d8d0ea; }
 #garage-pop .gcars button.on { background: rgba(92,46,160,0.6); border-color: #b48cff; color: #fff; }
 #garage-pop .close { font: 700 12px monospace; padding: 6px 12px; border-radius: 8px; cursor: pointer; background: rgba(20,22,34,0.8); color: #d8d0ea; border: 1px solid rgba(255,255,255,0.12); }
+/* Phones: round race-style buttons outside the menu, a collapsible title card, the GAS pad and the logo in the preview. */
+#gas-pad, #menu-peek, #intro-logo { display: none; }
+@media (max-width: 760px) {
+  #title .foot { position: fixed; top: 12px; left: 12px; right: auto; bottom: auto; padding: 0; z-index: 26; }
+  #title .foot .keys { display: none; }
+  #board-open { position: fixed; top: 12px; right: 12px; left: auto; z-index: 26; display: grid; }
+  #title .foot button, #board-open { width: 48px; height: 48px; min-height: 48px; padding: 0; border-radius: 50%; display: grid; place-items: center;
+    font-size: 0; color: #e8e2f5; background: rgba(12,14,24,0.72); border: 1px solid rgba(190,140,255,0.45);
+    box-shadow: 0 4px 16px rgba(0,0,0,0.35); cursor: pointer; }
+  #title .foot button svg, #board-open svg { width: 22px; height: 22px; }
+  #title .card { transition: transform 0.35s ease; }
+  #title.menu-closed .card { transform: translateY(110%); pointer-events: none; }
+  #menu-peek { position: fixed; left: 0; right: 0; bottom: 0; height: 64px; border: 0; z-index: 24; color: #fff; font: 700 14px monospace;
+    letter-spacing: .2em; cursor: pointer; background: linear-gradient(transparent, rgba(5,6,10,0.85)); padding-bottom: 14px; }
+  #menu-hide { position: absolute; top: 8px; right: 8px; z-index: 3; font: 700 10px monospace; letter-spacing: .1em; padding: 6px 9px; border-radius: 8px;
+    cursor: pointer; background: rgba(20,22,34,0.9); color: #e8e2f5; border: 1px solid rgba(190,140,255,0.45); }
+  #gas-pad { position: fixed; width: 84px; height: 84px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.55); background: transparent;
+    color: rgba(255,255,255,0.8); font: 700 13px monospace; letter-spacing: .15em; align-items: center; justify-content: center;
+    touch-action: none; user-select: none; -webkit-user-select: none; z-index: 6; }
+  #intro-logo { position: fixed; z-index: 11; width: min(64vw, 260px); height: auto; transform: translate(-50%, -50%); pointer-events: none; }
+}
+@media (min-width: 761px) { #intro-logo { display: none !important; } }
 `;
 
 /**
@@ -487,7 +512,9 @@ export function mountTitle(actions, drawPreview, circuits, garage) {
       startBtn.disabled = s.busy || s.locked;
       startBtn.textContent = s.locked ? '\u{1F512} LOCKED' : 'START RACE';
       for (const sel of ['[data-act=prev]', '[data-act=next]', '[data-act=choose]', '[data-act=day]', '[data-act=haunted]']) q(sel).disabled = s.busy;
-      q('[data-act=sound]').textContent = s.muted ? 'SOUND OFF' : 'SOUND ON';
+      const sb = q('[data-act=sound]');
+      sb.innerHTML = s.muted ? SPEAKER_OFF : SPEAKER_ON;
+      sb.setAttribute('aria-label', s.muted ? 'Sound off' : 'Sound on');
       q('[data-act=day]').textContent = s.day ? '\u2600 DAY' : '\u263E NIGHT';
       q('[data-act=quality]').textContent = `DETAIL: ${(s.quality || 'medium').toUpperCase()}`;
       const h = q('[data-act=haunted]');

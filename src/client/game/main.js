@@ -575,6 +575,13 @@ function updateLock() {
     clearInterval(tipTimer);
     tipTimer = 0;
   }
+  const intro = narrow.matches && phase === 'menu' && !locked && !tipping && pendingIndex < 0;
+  introLogo.style.display = intro ? 'block' : 'none';
+  if (intro) {
+    const sf = home.safe ?? { x: 0, y: 0, w: window.innerWidth, h: window.innerHeight };
+    introLogo.style.left = `${Math.round(sf.x + sf.w / 2)}px`;
+    introLogo.style.top = `${Math.round(sf.y + sf.h / 2)}px`;
+  }
   if (!locked && !tipping) return;
   const el = locked ? lockEl : tipEl;
   const safe = home.safe ?? { x: 0, y: 0, w: window.innerWidth, h: window.innerHeight };
@@ -602,7 +609,8 @@ const boardOpen = document.createElement('button');
 boardOpen.id = 'board-open';
 boardOpen.type = 'button';
 boardOpen.tabIndex = -1;
-boardOpen.textContent = 'BEST LAPS';
+boardOpen.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="13.5" r="7.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 9.5v4l2.5 2M9.5 3.5h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+boardOpen.setAttribute('aria-label', 'Best laps');
 boardOpen.addEventListener('click', () => boardPop.classList.add('on'));
 title.el.querySelector('.card').appendChild(boardOpen);
 
@@ -615,6 +623,72 @@ const narrow = window.matchMedia('(max-width: 760px)');
 const dockBoard = () => (narrow.matches ? board.dock(boardPop, null) : board.dock(null, title.el));
 dockBoard();
 narrow.addEventListener('change', dockBoard);
+
+// Phones: the title card starts hidden under a "CLICK TO PLAY" bar, so the track preview fills the screen. "HIDE"
+// puts it away again. Desktop keeps the card open all the time (the menu-closed style only applies on phones).
+let menuOpen = false;
+const menuPeek = document.createElement('button');
+menuPeek.id = 'menu-peek';
+menuPeek.type = 'button';
+menuPeek.textContent = 'CLICK TO PLAY';
+menuPeek.addEventListener('click', () => {
+  menuOpen = true;
+  applyMenu();
+});
+document.body.appendChild(menuPeek);
+const menuHide = document.createElement('button');
+menuHide.id = 'menu-hide';
+menuHide.type = 'button';
+menuHide.textContent = 'HIDE';
+menuHide.addEventListener('click', () => {
+  menuOpen = false;
+  applyMenu();
+});
+title.el.querySelector('.card').appendChild(menuHide);
+function applyMenu() {
+  const closed = narrow.matches && !menuOpen;
+  title.el.classList.toggle('menu-closed', closed);
+  menuPeek.style.display = closed && phase === 'menu' ? 'flex' : 'none';
+}
+narrow.addEventListener('change', applyMenu);
+applyMenu();
+
+// The logo in the middle of the preview, where the tips blink, whenever no tip or lock is showing (phones only).
+const introLogo = document.createElement('img');
+introLogo.id = 'intro-logo';
+introLogo.src = 'logo.webp';
+introLogo.alt = 'TABLETOP GP';
+document.body.appendChild(introLogo);
+
+// GAS: a round pad under the throttle gauge (race only, phones). Press it and slide up for more throttle.
+const gasPad = document.createElement('div');
+gasPad.id = 'gas-pad';
+gasPad.textContent = 'GAS';
+gasPad.setAttribute('role', 'button');
+gasPad.setAttribute('aria-label', 'Throttle: press and slide up');
+document.body.appendChild(gasPad);
+let gasPointer = -1;
+const gasThrottle = (e) => {
+  const r = gasPad.getBoundingClientRect();
+  return Math.min(1, Math.max(0, (r.bottom - e.clientY) / r.height));
+};
+gasPad.addEventListener('pointerdown', (e) => {
+  if (phase !== 'race') return;
+  gasPointer = e.pointerId;
+  gasPad.setPointerCapture(e.pointerId);
+  input.setPointerHeld(true, gasThrottle(e));
+  e.preventDefault();
+});
+gasPad.addEventListener('pointermove', (e) => {
+  if (e.pointerId === gasPointer) input.setPointerHeld(true, gasThrottle(e));
+});
+const gasEnd = (e) => {
+  if (e.pointerId !== gasPointer) return;
+  gasPointer = -1;
+  input.setPointerHeld(false);
+};
+gasPad.addEventListener('pointerup', gasEnd);
+gasPad.addEventListener('pointercancel', gasEnd);
 
 function renderBoard() {
   const p = server.profile;
@@ -874,6 +948,7 @@ function refreshMenus() {
   dock.refresh();
   // The leaderboard sits on the title screen only.
   board.show(phase === 'menu');
+  applyMenu();
   if (phase === 'menu') renderBoard();
   updateLock();
 }
@@ -1137,7 +1212,7 @@ camFlip.id = 'camflip';
 camFlip.type = 'button';
 camFlip.title = 'Next camera (C)';
 camFlip.setAttribute('aria-label', 'Next camera');
-camFlip.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 8h3l1.6-2h6.8L17 8h3v10H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9.2 12.2a3 3 0 0 1 5.3-1.4M14.8 13.8a3 3 0 0 1-5.3 1.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M14.9 9.4v1.8h-1.8M9.1 16.6v-1.8h1.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+camFlip.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3 10h18v10H3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M3 10l2.2-5.2h3.6L6.6 10M9.3 10l2.2-5.2h3.6L12.9 10M15.6 10l2.2-5.2h3.6L19.2 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>';
 Object.assign(camFlip.style, {
   position: 'fixed', top: 'calc(27vh - 60px)', width: '48px', height: '48px', borderRadius: '50%', display: 'none', placeItems: 'center',
   padding: '0', cursor: 'pointer', zIndex: '9', color: '#e8e2f5', background: 'rgba(12,14,24,0.72)', border: '1px solid rgba(190,140,255,0.45)',
@@ -1175,6 +1250,7 @@ function updateTrigger(throttle, car, show) {
   trigger.style.display = show ? 'block' : 'none';
   camFlip.style.display = show && compactQ.matches ? 'grid' : 'none';
   locBtn.style.display = camFlip.style.display;
+  gasPad.style.display = show && compactQ.matches ? 'flex' : 'none';
   if (!show) return;
   triggerFill.style.height = `${Math.round(throttle * 100)}%`;
   const off = car.state !== 'running';
@@ -1195,7 +1271,7 @@ function placeChrome() {
   Object.assign(tvRow.style, compact
     ? { left: '8px', bottom: 'auto', top: wide ? '96px' : '112px', flexDirection: 'column' }
     : { left: '12px', bottom: '12px', top: 'auto', flexDirection: 'row' });
-  Object.assign(trigger.style, compact ? { right: '10px', left: 'auto' } : { left: '12px', right: 'auto' });
+  Object.assign(trigger.style, compact ? { right: '41px', left: 'auto' } : { left: '12px', right: 'auto' });
   // Phones: the camera button sits above the gauge and below the HUD band; the gauge moves down (and shortens) if the
   // band leaves too little room, and still ends above the dock buttons.
   if (compact) {
@@ -1206,7 +1282,10 @@ function placeChrome() {
     // The two round buttons (locate above, camera below) sit bottom-left, above the FPS readout, so one thumb can
     // steer and the other can switch the camera. The throttle gauge keeps the right edge.
     Object.assign(locBtn.style, { top: 'auto', bottom: '82px', left: '8px', right: 'auto' });
-    Object.assign(trigger.style, { top: `${Math.round(tTop)}px`, height: `${Math.round(Math.max(80, Math.min(0.46 * H, H - tTop - 74)))}px` });
+    // The gauge is shorter so the GAS pad fits under it, above the bottom buttons.
+    const gaugeH = Math.round(Math.max(80, Math.min(0.46 * H, H - tTop - 170)));
+    Object.assign(trigger.style, { top: `${Math.round(tTop)}px`, height: `${gaugeH}px` });
+    Object.assign(gasPad.style, { top: `${Math.round(tTop + gaugeH + 12)}px`, right: '10px', left: 'auto' });
     Object.assign(camFlip.style, { top: 'auto', bottom: '26px', left: '8px', right: 'auto' });
   } else {
     Object.assign(trigger.style, { top: '27vh', height: '46vh' });
