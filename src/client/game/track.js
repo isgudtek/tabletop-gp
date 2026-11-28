@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CIRCUIT_LIST, FALLBACK } from './circuit-data.js';
+import { cutCorners } from './circuit-smooth.js';
 
 /**
  * Closed slot-car circuit (default figure-8 with an overpass, or a real F1 layout) built on a
@@ -353,7 +354,7 @@ export function circuitPoints(coords, tableY, scale = 1) {
 export async function loadCircuit(key, tableY, scale = 1) {
   const def = CIRCUITS.find((c) => c.key === key) || CIRCUITS[0];
   if (!def.id) return { points: figure8Points(tableY, scale), source: 'builtin' };
-  return { points: circuitPoints(FALLBACK[def.id], tableY, scale), source: 'embedded' };
+  return { points: circuitPoints(cutCorners(FALLBACK[def.id]), tableY, scale), source: 'embedded' };
 }
 
 /**
