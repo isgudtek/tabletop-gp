@@ -20,6 +20,7 @@ import { CarLocator } from './locator.js';
 import { Atmosphere, decorateCar } from './atmosphere.js';
 import { CockpitTV } from './cockpit.js';
 import { CAR_MODELS, CAR_KEYS, GaragePreview, loadKenneyModels } from './cars.js';
+import { CornerPreview } from './corner.js';
 import { Monsters } from './monsters.js';
 import { sampleTrack, safeRect, boxCentre, bestYaw, fitView } from './framing.js';
 import { buildTvCameras, zoneOf, tvFov, TV_HOLD } from './tvcams.js';
@@ -61,7 +62,7 @@ resetRig();
 // ---------------------------------------------------------------- game objects
 // Track detail: low (the earlier look, phones by default), medium (the current look) or high (finer bends).
 const QUALITY_ORDER = ['low', 'medium', 'high'];
-let trackQuality = window.matchMedia('(max-width: 760px), (max-height: 500px)').matches ? 'low' : 'medium';
+let trackQuality = 'medium'; // hi-res corners on every screen (the detail button still cycles low/medium/high)
 let track = createTrack({ tableY: TABLE_Y, vmax: CAR.vmax, quality: trackQuality }); // default: Classic Figure-8
 
 function prepareTrack(t) {
@@ -97,7 +98,7 @@ const tvPlayer = new CockpitTV('YOU', '#ff8b82', tvRow);
 const tvRival = new CockpitTV('RIVAL', '#9b5cff', tvRow);
 let tvAcc = 0;
 
-const CAR_SCALE = 0.77; // cars at 77% of their model size (10 % bigger than 70 %); the physics still runs on the track
+const CAR_SCALE = 0.847; // 10 % bigger than before // cars at 77% of their model size (10 % bigger than 70 %); the physics still runs on the track
 // Garage: the player picks a car; the AI rival takes a different one at the start of each race.
 // The three glTF cars load before the cars are built (the loader is on screen meanwhile).
 await loadKenneyModels(import.meta.env.BASE_URL);
@@ -1312,6 +1313,30 @@ locBtn.addEventListener('click', () => {
 locBtn.addEventListener('pointerup', (e) => e.stopPropagation()); // a tap must not release the throttle
 document.body.appendChild(locBtn);
 
+// The next-corner arrow (top third, race only) and the X button: changes lane, same as the X key.
+const cornerPreview = new CornerPreview();
+let cornerAcc = 0;
+const laneBtn = document.createElement('button');
+laneBtn.id = 'lane-btn';
+laneBtn.type = 'button';
+laneBtn.tabIndex = -1;
+laneBtn.textContent = 'X';
+laneBtn.setAttribute('aria-label', 'Change lane');
+Object.assign(laneBtn.style, { position: 'fixed', left: '12px', bottom: '140px', zIndex: '8', width: '44px', height: '44px',
+  borderRadius: '50%', font: '700 16px monospace', color: '#e8e2f5', background: 'rgba(20,22,34,0.85)',
+  border: '1px solid rgba(190,140,255,0.55)', cursor: 'pointer', display: 'none', touchAction: 'manipulation' });
+laneBtn.addEventListener('pointerup', (e) => e.stopPropagation());
+laneBtn.addEventListener('click', () => changeLaneNow());
+document.body.appendChild(laneBtn);
+/** Slide the player's car to the other lane (the X button or the X key). Only during a race. */
+function changeLaneNow() {
+  if (phase !== 'race' || replay.active) return;
+  player.startSwap(0.45);
+}
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'KeyX' && !e.repeat) changeLaneNow();
+});
+
 function updateTrigger(throttle, car, show) {
   trigger.style.display = show ? 'block' : 'none';
   camFlip.style.display = show && compactQ.matches ? 'grid' : 'none';
@@ -1652,6 +1677,16 @@ renderer.setAnimationLoop(() => {
     () => !!race.result && (race.result.mode === MODE.TT || race.result.winner === 'player'),
   );
   updateTrigger(hudThrottle, meCar, phase === 'race' && !replay.active);
+
+  // Next-corner arrow in the top third, and the X lane button: race only.
+  const raceNow = phase === 'race' && !replay.active;
+  cornerPreview.show(raceNow);
+  laneBtn.style.display = raceNow ? 'block' : 'none';
+  cornerAcc += dt;
+  if (raceNow && cornerAcc >= 0.1) {
+    cornerAcc = 0;
+    cornerPreview.update(track, player);
+  }
 
   spectator.update(dt);
 
