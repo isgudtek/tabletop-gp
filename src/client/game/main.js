@@ -674,6 +674,24 @@ function applyMenu() {
 narrow.addEventListener('change', applyMenu);
 applyMenu();
 
+// Phones, title screen: Esc, or a tap outside the card, collapses the menu back to the full preview, as at the start.
+// Taps on the card, the buttons and the popups do not collapse it.
+const collapseMenu = () => {
+  if (!narrow.matches || !menuOpen || phase !== 'menu') return;
+  menuOpen = false;
+  applyMenu();
+};
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'Escape') collapseMenu();
+});
+window.addEventListener('pointerdown', (e) => {
+  const t = e.target;
+  if (!(t instanceof Element)) return;
+  if (title.el.querySelector('.card')?.contains(t)) return;
+  if (t.closest('#chrome-foot, #board-open, #board-pop, #preview-cam, #menu-peek, #menu-hide')) return;
+  collapseMenu();
+});
+
 // SOUND (left) and BEST LAPS (right) live on the title screen, outside the card, so they stay put when the card slides
 // away. Phones put them in the title layer; desktop keeps them in the card.
 const chromeFoot = title.el.querySelector('.foot');
