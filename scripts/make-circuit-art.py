@@ -11,12 +11,10 @@ data = json.loads(subprocess.check_output(['node', '-e',
 names = {'figure8': 'Classic Figure-8'}
 for c in data['l']:
     names[c['id']] = c['name']
-cities = json.loads(subprocess.check_output(['node', '-e',
-    "import('./src/shared/circuit-names.ts').catch(()=>null)"]) or b'null') if False else None
-src = open('src/shared/circuit-names.ts', encoding='utf8').read()
-block = src[src.index('export const circuitCities'):]
-block = block[block.index('{'):block.rindex('};')+1]
-cities = json.loads(block.replace("'", '"'))
+import re
+_src = open('src/shared/circuit-names.ts', encoding='utf8').read()
+_block = _src[_src.index('export const circuitCities'):]
+cities = dict(re.findall(r'"([a-z0-9-]+)": "([^"]+)"', _block))
 S = 1080
 BG = (18, 20, 28)
 LOGO = Image.open('src/client/logo.webp').convert('RGBA')
