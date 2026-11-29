@@ -32,7 +32,8 @@ installPixelHeadings(); // pixel headings, like the replay's R
 const TABLE_Y = 0.75; // table-top height above the floor (m); the track sits here
 const HX = 1.35; // play area half extents (x)
 const HZ = 0.825; // play area half extents (z)
-const world = { tableY: TABLE_Y, hx: HX, hz: HZ };
+// cx/cz/hx/hz: the grass square on the table (set by atmos.setTrack). A car that leaves the track lands on it, not on the room floor.
+const world = { tableY: TABLE_Y, hx: HX, hz: HZ, cx: 0, cz: 0 };
 const _orbitPos = new THREE.Vector3();
 
 // ---------------------------------------------------------------- renderer / scene
@@ -68,14 +69,14 @@ let track = createTrack({ tableY: TABLE_Y, vmax: CAR.vmax, quality: trackQuality
 function prepareTrack(t) {
   t.group.traverse((o) => {
     if (o.isMesh) {
-      o.castShadow = true;
+      o.castShadow = false; // the track casts no shadow: the grass square under it does
       o.receiveShadow = true;
     }
   });
 }
 prepareTrack(track);
 scene.add(track.group);
-atmos.setTrack(track, TABLE_Y);
+atmos.setTrack(track, TABLE_Y, world);
 
 const spectator = new Spectator(rig, camera, renderer);
 spectator.setTrack(track, TABLE_Y);
@@ -560,6 +561,7 @@ const TIPS = [
   () => (compactQ.matches ? 'Tap the camera icon to switch camera' : 'Press C to switch camera'),
   () => 'Come back every day for new circuits',
   () => 'Visit the garage to change your car',
+  () => 'Use X to change lane',
 ];
 const tipEl = document.createElement('div');
 tipEl.id = 'tip-overlay';
@@ -1372,43 +1374,64 @@ document.body.appendChild(locBtn);
 
 // The next-corner arrow (top third, race only) and the X button: changes lane, same as the X key.
 const cornerPreview = new CornerPreview();
-// In-game camera switcher, left side of the screen: OVERVIEW, FOLLOW and TV. The race starts on TV.
-const camSwitch = document.createElement('div');
-camSwitch.id = 'cam-switch';
-const camSwitchButtons = [['overview', 'OVERVIEW'], ['chase', 'FOLLOW'], ['tv', 'TV']].map(([mode, label]) => {
+// Left-bottom controls, race only: camera toggle, lane change and the next-corner arrow.
+// Same round, outline-only look as the GAS pad on the right. Icons are SVG, and taps never select text.
+let cornerOn = true; // the next-corner arrow over the track (the arrow button toggles it)
+const svgIcon = (body) => `<svg viewBox="0 0 48 48" aria-hidden="true" focusable="false">${body}</svg>`;
+const ICON_EYE = svgIcon('<path d="M5 24c5-8 11.5-12 19-12s14 4 19 12c-5 8-11.5 12-19 12S10 32 5 24z" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round"/><circle cx="24" cy="24" r="5.5" fill="currentColor"/>');
+const ICON_LANE = svgIcon('<path d="M7 17h28M29 11l7 6-7 6M41 31H13M19 25l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>');
+const ICON_ARROW = svgIcon('<path d="M24 5l13 15h-8v23h-10V20h-8z" fill="currentColor"/>');
+const ctlWrap = document.createElement('div');
+ctlWrap.id = 'race-ctl';
+document.body.appendChild(ctlWrap);
+function ctlButton(id, label, icon) {
   const b = document.createElement('button');
   b.type = 'button';
+  b.id = id;
   b.tabIndex = -1;
-  b.textContent = label;
-  b.setAttribute('aria-label', `Camera: ${label.toLowerCase()}`);
+  b.innerHTML = icon;
+  b.setAttribute('aria-label', label);
+  b.addEventListener('pointerdown', (e) => e.preventDefault()); // no text selection on a press
   b.addEventListener('pointerup', (e) => e.stopPropagation());
-  b.addEventListener('click', () => setCamMode(mode));
-  camSwitch.appendChild(b);
-  return [mode, b];
+  ctlWrap.appendChild(b);
+  return b;
+}
+const camBtn = ctlButton('cam-btn', 'Switch camera', ICON_EYE);
+camBtn.addEventListener('click', () => {
+  const i = CAM_ORDER.indexOf(camMode); // free view is not in the cycle: the next tap goes to OVERVIEW
+  setCamMode(CAM_ORDER[(i + 1) % CAM_ORDER.length]);
 });
-document.body.appendChild(camSwitch);
-const camSwitchStyle = document.createElement('style');
-camSwitchStyle.textContent = `
-#cam-switch { position: fixed; left: 10px; top: 50%; transform: translateY(-50%); z-index: 8; display: none; flex-direction: column; gap: 8px; }
-#cam-switch button { width: 84px; padding: 9px 0; border-radius: 12px; font: 700 12px monospace; letter-spacing: .1em; cursor: pointer;
-  color: #e8e2f5; background: rgba(12,14,24,0.72); border: 1px solid rgba(190,140,255,0.45); box-shadow: 0 4px 16px rgba(0,0,0,0.35); }
-#cam-switch button.on { background: rgba(92,46,160,0.85); border-color: #b48cff; color: #fff; }
-#dock .camwrap { display: none !important; }`;
-document.head.appendChild(camSwitchStyle);
-let cornerAcc = 0;
-const laneBtn = document.createElement('button');
-laneBtn.id = 'lane-btn';
-laneBtn.type = 'button';
-laneBtn.tabIndex = -1;
-laneBtn.textContent = 'X';
-laneBtn.setAttribute('aria-label', 'Change lane');
-Object.assign(laneBtn.style, { position: 'fixed', left: '12px', bottom: '140px', zIndex: '8', width: '44px', height: '44px',
-  borderRadius: '50%', font: '700 16px monospace', color: '#e8e2f5', background: 'rgba(20,22,34,0.85)',
-  border: '1px solid rgba(190,140,255,0.55)', cursor: 'pointer', display: 'none', touchAction: 'manipulation' });
-laneBtn.addEventListener('pointerup', (e) => e.stopPropagation());
+const laneBtn = ctlButton('lane-btn', 'Change lane', ICON_LANE);
 laneBtn.addEventListener('click', () => changeLaneNow());
-document.body.appendChild(laneBtn);
-/** Slide the player's car to the other lane (the X button or the X key). Only during a race. */
+const arrowBtn = ctlButton('arrow-btn', 'Show or hide the next-corner arrow', ICON_ARROW);
+arrowBtn.addEventListener('click', () => {
+  cornerOn = !cornerOn;
+  arrowBtn.style.opacity = cornerOn ? '1' : '0.45';
+});
+const arrowSvg = arrowBtn.querySelector('svg');
+/** Turn the arrow button to the next corner: up = straight, left/right = that bend, red = brake. */
+function updateArrowButton() {
+  const d = cornerPreview.dir;
+  arrowSvg.style.transform = d === 'LEFT' ? 'rotate(-90deg)' : d === 'RIGHT' ? 'rotate(90deg)' : 'none';
+  arrowSvg.style.color = cornerPreview.brake ? '#ff5a4a' : '#ffd400';
+}
+const ctlStyle = document.createElement('style');
+ctlStyle.textContent = `
+#race-ctl { position: fixed; left: 12px; bottom: 12px; z-index: 8; display: none; width: 180px; height: 180px; pointer-events: none; }
+#race-ctl button { position: absolute; width: 84px; height: 84px; box-sizing: border-box; padding: 20px; border-radius: 50%;
+  border: 2px solid rgba(255,255,255,0.55); background: transparent; color: rgba(255,255,255,0.85); cursor: pointer; pointer-events: auto;
+  display: grid; place-items: center; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#race-ctl button:active { background: rgba(255,255,255,0.12); }
+#race-ctl svg { width: 100%; height: 100%; transition: transform .15s; pointer-events: none; }
+#cam-btn { left: 0; bottom: 96px; }
+#lane-btn { left: 0; bottom: 0; }
+#arrow-btn { left: 96px; bottom: 0; }
+#dock .camwrap { display: none !important; }`;
+document.head.appendChild(ctlStyle);
+let cornerAcc = 0;
+/** Slide the player's car to the other lane (the lane button or the X key). Only during a race. */
+let carsMet = false; // the two cars are side by side: the pot-pot horn is due once per meeting
+let hornCool = 0;
 function changeLaneNow() {
   if (phase !== 'race' || replay.active) return;
   player.startSwap(0.45);
@@ -1512,7 +1535,7 @@ async function selectCircuit(i, { keepPreview = false } = {}) {
     ghost.setTrack(track);
     race.setTrack(track);
     hazards.setTrack(track);
-    atmos.setTrack(track, TABLE_Y);
+    atmos.setTrack(track, TABLE_Y, world);
     old.dispose();
     activeIndex = i;
     loadBoard();
@@ -1760,14 +1783,26 @@ renderer.setAnimationLoop(() => {
 
   // Next-corner arrow in the top third, and the X lane button: race only.
   const raceNow = phase === 'race' && !replay.active;
-  cornerPreview.show(raceNow);
-  camSwitch.style.display = raceNow ? 'flex' : 'none';
-  for (const [mode, b] of camSwitchButtons) b.classList.toggle('on', camMode === mode);
-  laneBtn.style.display = raceNow ? 'block' : 'none';
+  cornerPreview.show(raceNow && cornerOn);
+  ctlWrap.style.display = raceNow ? 'block' : 'none';
+
+  // Two cars meeting on the track: a pot-pot horn, two short honks.
+  hornCool = Math.max(0, hornCool - dt);
+  if (raceNow && race.mode === MODE.VS) {
+    const gap = player.position.distanceTo(rival.position);
+    if (gap < 0.1 && !carsMet && hornCool <= 0) {
+      carsMet = true;
+      hornCool = 2.5;
+      audio.playClip('car-horn-win.mp3', 0.6);
+      setTimeout(() => audio.playClip('car-horn-win.mp3', 0.6), 300);
+    }
+    if (gap > 0.2) carsMet = false;
+  }
   cornerAcc += dt;
   if (raceNow && cornerAcc >= 0.1) {
     cornerAcc = 0;
     cornerPreview.update(track, player);
+    updateArrowButton();
   }
 
   spectator.update(dt);

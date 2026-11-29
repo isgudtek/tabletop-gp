@@ -112,6 +112,8 @@ export class CornerPreview {
     const dir = end.x > 0.03 ? 'RIGHT' : end.x < -0.03 ? 'LEFT' : 'STRAIGHT';
     const ratio = car.speed / ((safeAhead || 1) * car.spec.grip * car.hazardGrip);
     const brake = ratio > BRAKE_RATIO && kMax > TURN_MIN;
+    this.dir = dir; // read by the left-side arrow button
+    this.brake = brake;
     this.label.textContent = brake ? 'BRAKE' : kMax > TURN_MIN ? dir : '';
     this.label.style.color = brake ? '#ff5a4a' : '#e8edf3';
   }

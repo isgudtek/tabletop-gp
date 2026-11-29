@@ -274,7 +274,7 @@ export class Car {
     this.vel.y -= CAR.gravity * dt;
     p.addScaledVector(this.vel, dt);
 
-    const onTable = Math.abs(p.x) < w.hx && Math.abs(p.z) < w.hz;
+    const onTable = Math.abs(p.x - (w.cx ?? 0)) < w.hx && Math.abs(p.z - (w.cz ?? 0)) < w.hz; // the grass square on the table
     const ground = onTable ? w.tableY : 0;
     let contact = false;
     if (p.y <= ground) {

@@ -325,6 +325,7 @@ export class Atmosphere {
     this.grass = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ color: 0x07502a, roughness: 0.95 }));
     this.grass.rotation.x = -Math.PI / 2;
     this.grass.receiveShadow = true;
+    this.grass.castShadow = true; // its rectangle shadow falls on the room floor
     scene.add(this.grass);
     // A plain room around the circuit: four pastel walls and a ceiling. The walls are drawn from both sides.
     this.room = new THREE.Group();
@@ -378,7 +379,7 @@ export class Atmosphere {
     );
     floor.rotation.x = -Math.PI / 2;
     floor.position.y = 0.002;
-    floor.receiveShadow = false; // the track sits on the table: no shadow on the room floor
+    floor.receiveShadow = true; // the grass square on the table casts its shadow onto the room floor
     this.room.add(floor);
 
     // Four small posters with dark frames, two per wall. Drawn in code, so no image files are needed.
@@ -494,7 +495,7 @@ export class Atmosphere {
   }
 
   /** Rebuild the start gantry and its light for a freshly built track. */
-  setTrack(track, tableY) {
+  setTrack(track, tableY, world) {
     for (const c of [...this.props.children]) this.props.remove(c);
     const box = new THREE.Box3().setFromObject(track.group);
     const samples = [];
@@ -538,6 +539,8 @@ export class Atmosphere {
     this.sunDisc.position.copy(c).addScaledVector(sunDir, 30);
     this.sunHalo.position.copy(this.sunDisc.position);
     this.grass.scale.set(sx, sz, 1);
+    // Cars that leave the track land on this square (see world in main.js and _fall in car.js).
+    if (world) Object.assign(world, { cx: this.grass.position.x, cz: this.grass.position.z, hx: sx / 2, hz: sz / 2 });
   }
 
   /** Haunted mode on or off: the teal smoky churchyard look, or the normal palette. */
