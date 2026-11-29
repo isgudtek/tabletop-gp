@@ -5,7 +5,7 @@ import { context, redis, reddit } from '@devvit/web/server';
 import type { TaskRequest, TaskResponse } from '@devvit/web/server';
 import { CIRCUIT_KEYS, circuitOfDay, dayKey } from '../../shared/game';
 import type { CircuitKey } from '../../shared/game';
-import { circuitNames } from '../../shared/circuit-names';
+import { circuitCities, circuitNames } from '../../shared/circuit-names';
 
 /**
  * "Circuit unlocks today": one post per UTC day in each subreddit where the app is installed. It shows the circuit's
@@ -24,9 +24,10 @@ async function postCircuit(subredditName: string, offsetDays: number, once: bool
     if (!first) return { posted: false, key, day, url: null };
   }
   const name = circuitNames[key] ?? key;
+  const place = circuitCities[key] ? `${name}, ${circuitCities[key]}` : name;
   const post = await reddit.submitCustomPost({
     subredditName,
-    title: `Circuit unlocks today: ${name}`,
+    title: `Circuit unlocks today: ${place}`,
     entry: 'default',
     postData: { circuit: key, name },
   });

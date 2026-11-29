@@ -14,7 +14,7 @@ import {
   circuitOfDay,
   newProgress,
 } from '../../shared/game';
-import { circuitNames } from '../../shared/circuit-names';
+import { circuitCities, circuitNames } from '../../shared/circuit-names';
 import type {
   BoardScope,
   CircuitKey,
@@ -118,6 +118,7 @@ function formatLap(ms: number): string {
  */
 async function announceRecord(user: string, circuit: CircuitKey, lapMs: number): Promise<void> {
   const name = circuitNames[circuit] ?? circuit;
+  const place = circuitCities[circuit] ? `${name}, ${circuitCities[circuit]}` : name;
   const time = formatLap(lapMs);
   // The record circuit is open to race for a week, so the post's CHALLENGE IT! button works for everyone.
   await redis.set(`challenge:${circuit}`, '1', { expiration: new Date(Date.now() + 7 * 86_400_000) });
@@ -126,7 +127,7 @@ async function announceRecord(user: string, circuit: CircuitKey, lapMs: number):
     try {
       await reddit.submitCustomPost({
         subredditName: context.subredditName ?? '',
-        title: `New fastest lap: ${name} ${time} by u/${user}`,
+        title: `New fastest lap: ${place} ${time} by u/${user}`,
         entry: 'default',
         postData: { kind: 'record', circuit, name, user, time },
       });
