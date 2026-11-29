@@ -62,3 +62,7 @@
 }
 
 .build { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); font: 10px monospace; letter-spacing: .12em; color: #8f86a8; }
+
+/* Post background: the photo at 50% opacity behind the splash content. */
+.app { isolation: isolate; }
+.app::before { content: ""; position: absolute; inset: 0; background: url("./post-bg.jpg") center / cover no-repeat; opacity: 0.5; z-index: -1; pointer-events: none; }
