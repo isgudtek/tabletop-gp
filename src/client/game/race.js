@@ -102,8 +102,9 @@ export class RaceController {
   }
 
   setLaps(n) {
-    if (this.busy || !LAP_OPTIONS.includes(n)) return false;
-    this.laps = n;
+    // 0 is QUALI: no lap limit, the run goes on until the player leaves.
+    if (this.busy || !(LAP_OPTIONS.includes(n) || n === 0)) return false;
+    this.laps = n === 0 ? Infinity : n;
     this.reset();
     return true;
   }

@@ -378,7 +378,7 @@ export class Atmosphere {
     );
     floor.rotation.x = -Math.PI / 2;
     floor.position.y = 0.002;
-    floor.receiveShadow = true;
+    floor.receiveShadow = false; // the track sits on the table: no shadow on the room floor
     this.room.add(floor);
 
     // Four small posters with dark frames, two per wall. Drawn in code, so no image files are needed.

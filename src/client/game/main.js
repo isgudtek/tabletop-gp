@@ -62,7 +62,7 @@ resetRig();
 // ---------------------------------------------------------------- game objects
 // Track detail: low (the earlier look, phones by default), medium (the current look) or high (finer bends).
 const QUALITY_ORDER = ['low', 'medium', 'high'];
-let trackQuality = 'medium'; // hi-res corners on every screen (the detail button still cycles low/medium/high)
+let trackQuality = 'high'; // HIGH is the default detail, as in CursedGP (the detail button still cycles low/medium/high)
 let track = createTrack({ tableY: TABLE_Y, vmax: CAR.vmax, quality: trackQuality }); // default: Classic Figure-8
 
 function prepareTrack(t) {
@@ -434,7 +434,7 @@ function setCamMode(mode, glide = true) {
     tweenTo(home.pos, home.center, 0.6);
   }
 }
-const CAM_ORDER = ['overview', 'tv', 'chase', 'free'];
+const CAM_ORDER = ['overview', 'chase', 'tv']; // in-game views: OVERVIEW, FOLLOW (chase) and TV only
 const cycleCam = () => setCamMode(CAM_ORDER[(CAM_ORDER.indexOf(camMode) + 1) % CAM_ORDER.length]);
 
 function applyPose(pos, target) {
@@ -885,6 +885,7 @@ const deskResults = mountResults({
   exit: () => enterMenu(),
 });
 
+let sessionBest = null; // fastest lap of this run (drives the NEW BEST LAP banner)
 const race = new RaceController({
   player,
   rival,
@@ -898,15 +899,22 @@ const race = new RaceController({
     audio.impact(0.6);
     sparks.emit(car.position, 14, 1);
   },
-  onLapDone: (who) => {
+  onLapDone: (who, t) => {
     if (previewOn) return; // the title preview laps in silence
     audio.chime();
     recorder.mark(who === 'player' ? 0 : 1);
+    if (who === 'player' && t > 1 && (sessionBest === null || t < sessionBest)) {
+      sessionBest = t;
+      showBestFlash(t);
+      if (race.laps === Infinity) submitQuali(t);
+    }
   },
   onFinish: (result) => finishRace(result, result.winner === 'rival' ? 1 : 0),
 });
 
 race.driver.hazards = hazards; // the AI reads the Haunted zones
+race.setMode(MODE.TT); // SOLO with QUALI (no lap limit) is the default
+race.setLaps(0);
 hazards.setTrack(track);
 
 // ---------------------------------------------------------------- replay
@@ -917,6 +925,35 @@ let replayWait = 0; // seconds of braking after the line before the replay start
 let pendingResult = null; // { result, winnerIndex } shown after the replay
 
 /** A small message that fades out (a newly unlocked circuit). */
+const bestFlashEl = document.createElement('div');
+bestFlashEl.id = 'best-flash';
+document.body.appendChild(bestFlashEl);
+let bestFlashTimer = 0;
+/** A new best lap of this run: a flashing banner for a few seconds. */
+function showBestFlash(t) {
+  const mm = Math.floor(t / 60);
+  const ss = (t % 60).toFixed(3).padStart(6, '0');
+  bestFlashEl.textContent = `NEW BEST LAP  ${mm}:${ss}`;
+  bestFlashEl.style.display = 'block';
+  clearTimeout(bestFlashTimer);
+  bestFlashTimer = setTimeout(() => (bestFlashEl.style.display = 'none'), 2600);
+}
+/** QUALI: each new best lap goes to the leaderboard as a one-lap result. */
+function submitQuali(t) {
+  const circuit = CIRCUITS[activeIndex];
+  if (!circuit || server.status !== 'ready' || !server.profile?.username) return;
+  const ms = Math.round(t * 1000);
+  postFinish({ circuit: circuit.key, laps: 1, bestLapMs: ms, totalMs: ms })
+    .then((r) => {
+      for (const b of [r.daily, r.allTime]) {
+        server.boards.set(boardId(circuit.key, b.scope), b);
+        server.boardAt.set(boardId(circuit.key, b.scope), Date.now());
+      }
+      server.profile = r.progress;
+      refreshMenus();
+    })
+    .catch((err) => console.warn('quali lap not saved:', err.message));
+}
 const toastEl = document.createElement('div');
 Object.assign(toastEl.style, {
   position: 'fixed', left: '50%', top: '18px', transform: 'translate(-50%, -12px)', zIndex: '40', opacity: '0',
@@ -1022,6 +1059,7 @@ function enterRacePhase() {
   stopPreview(false);
   audio.ensure();
   phase = 'race';
+  setCamMode('tv', false); // the race opens on TV
   audio.setMusic(false);
   title.show(false);
   board.show(false);
@@ -1117,6 +1155,7 @@ function enterMenu() {
 
 function startRace() {
   if (race.busy) return;
+  sessionBest = null;
   audio.ensure();
   pendingResult = null;
   stopReplay();
@@ -1333,6 +1372,29 @@ document.body.appendChild(locBtn);
 
 // The next-corner arrow (top third, race only) and the X button: changes lane, same as the X key.
 const cornerPreview = new CornerPreview();
+// In-game camera switcher, left side of the screen: OVERVIEW, FOLLOW and TV. The race starts on TV.
+const camSwitch = document.createElement('div');
+camSwitch.id = 'cam-switch';
+const camSwitchButtons = [['overview', 'OVERVIEW'], ['chase', 'FOLLOW'], ['tv', 'TV']].map(([mode, label]) => {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.tabIndex = -1;
+  b.textContent = label;
+  b.setAttribute('aria-label', `Camera: ${label.toLowerCase()}`);
+  b.addEventListener('pointerup', (e) => e.stopPropagation());
+  b.addEventListener('click', () => setCamMode(mode));
+  camSwitch.appendChild(b);
+  return [mode, b];
+});
+document.body.appendChild(camSwitch);
+const camSwitchStyle = document.createElement('style');
+camSwitchStyle.textContent = `
+#cam-switch { position: fixed; left: 10px; top: 50%; transform: translateY(-50%); z-index: 8; display: none; flex-direction: column; gap: 8px; }
+#cam-switch button { width: 84px; padding: 9px 0; border-radius: 12px; font: 700 12px monospace; letter-spacing: .1em; cursor: pointer;
+  color: #e8e2f5; background: rgba(12,14,24,0.72); border: 1px solid rgba(190,140,255,0.45); box-shadow: 0 4px 16px rgba(0,0,0,0.35); }
+#cam-switch button.on { background: rgba(92,46,160,0.85); border-color: #b48cff; color: #fff; }
+#dock .camwrap { display: none !important; }`;
+document.head.appendChild(camSwitchStyle);
 let cornerAcc = 0;
 const laneBtn = document.createElement('button');
 laneBtn.id = 'lane-btn';
@@ -1357,7 +1419,7 @@ window.addEventListener('keydown', (e) => {
 
 function updateTrigger(throttle, car, show) {
   trigger.style.display = show ? 'block' : 'none';
-  camFlip.style.display = show && compactQ.matches ? 'grid' : 'none';
+  camFlip.style.display = 'none'; // the left-side switcher replaces the eye button
   locBtn.style.display = camFlip.style.display;
   gasPad.style.display = show && compactQ.matches ? 'flex' : 'none';
   limiterEl.style.display = show && compactQ.matches ? 'block' : 'none';
@@ -1699,6 +1761,8 @@ renderer.setAnimationLoop(() => {
   // Next-corner arrow in the top third, and the X lane button: race only.
   const raceNow = phase === 'race' && !replay.active;
   cornerPreview.show(raceNow);
+  camSwitch.style.display = raceNow ? 'flex' : 'none';
+  for (const [mode, b] of camSwitchButtons) b.classList.toggle('on', camMode === mode);
   laneBtn.style.display = raceNow ? 'block' : 'none';
   cornerAcc += dt;
   if (raceNow && cornerAcc >= 0.1) {

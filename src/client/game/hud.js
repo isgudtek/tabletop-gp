@@ -51,7 +51,7 @@ export class Hud {
     g.fillText('km/h', 20 + nw, 52);
     g.fillStyle = '#c9d1dc';
     g.font = '700 24px monospace';
-    g.fillText(`LAP ${p.lap}/${d.lapsTotal}`, 14, 86);
+    g.fillText(`LAP ${p.lap}${d.lapsTotal ? '/' + d.lapsTotal : ''}`, 14, 86);
     g.fillStyle = '#f2f5f9';
     g.font = '600 22px monospace';
     g.fillText(fmt(p.lapTime).slice(1), 160, 86);
@@ -169,7 +169,7 @@ export class Hud {
 
       g.fillStyle = '#c9d1dc';
       g.font = '600 20px monospace';
-      g.fillText(showLap ? `LAP ${c.lap}/${d.lapsTotal}` : '', x, 154);
+      g.fillText(showLap ? `LAP ${c.lap}${d.lapsTotal ? '/' + d.lapsTotal : ''}` : '', x, 154);
       g.fillStyle = '#f2f5f9';
       g.font = '700 26px monospace';
       g.fillText(fmt(c.lapTime), x, 182);

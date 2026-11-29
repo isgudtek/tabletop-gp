@@ -124,7 +124,7 @@ export function earnedToday(p: Progress, today: string): boolean {
 /** Bounds for a believable lap on any circuit (ms). The fastest real laps take several seconds. */
 export const MIN_LAP_MS = 2_000;
 export const MAX_LAP_MS = 10 * 60_000;
-export const RACE_LAPS = [3, 5] as const;
+export const RACE_LAPS = [1, 3, 5] as const; // 1 is one QUALI lap posted as its own result
 
 export type FinishRequest = {
   circuit: CircuitKey;
