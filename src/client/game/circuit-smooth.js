@@ -5,8 +5,8 @@
  * this returns a new array for the caller to build the track from.
  */
 export const CORNER_DEG = 9;
-export const CORNER_PASSES = 3;
-export const SAMPLES = 240;
+export const CORNER_PASSES = 4; // one more pass than before
+export const SAMPLES = 2560; // same resolution as the CursedGP build (80 points smoothed to 2560)
 
 /** Evenly spaced points along a closed loop of [lon, lat] points. */
 function resampleLoop(coords, n) {
