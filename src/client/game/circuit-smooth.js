@@ -74,3 +74,29 @@ export function cutCorners(coords) {
   }
   return p;
 }
+
+/** Chaikin corner cutting over the whole loop: every point is rounded (the CursedGP method). */
+export function chaikinLoop(coords, passes) {
+  let p = coords.map((c) => [Number(c[0]), Number(c[1])]);
+  for (let n = 0; n < passes; n++) {
+    const out = [];
+    for (let i = 0; i < p.length; i++) {
+      const a = p[i];
+      const b = p[(i + 1) % p.length];
+      out.push([a[0] + 0.25 * (b[0] - a[0]), a[1] + 0.25 * (b[1] - a[1])]);
+      out.push([a[0] + 0.75 * (b[0] - a[0]), a[1] + 0.75 * (b[1] - a[1])]);
+    }
+    p = out;
+  }
+  return p;
+}
+
+/** High detail: the CursedGP smoothing (80 points to 2560). Low and medium: corner-only cutting. */
+export function smoothForQuality(coords, quality) {
+  if (quality !== 'high') return cutCorners(coords);
+  if (!Array.isArray(coords) || coords.length < 4) return coords;
+  const first = coords[0];
+  const last = coords[coords.length - 1];
+  const loop = Math.abs(first[0] - last[0]) < 1e-9 && Math.abs(first[1] - last[1]) < 1e-9 ? coords.slice(0, -1) : coords;
+  return chaikinLoop(loop, 5);
+}

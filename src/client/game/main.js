@@ -1419,7 +1419,7 @@ async function selectCircuit(i, { keepPreview = false } = {}) {
   const token = ++loadToken;
   pendingIndex = i;
   refreshMenus();
-  const { points } = await loadCircuit(CIRCUITS[i].key, TABLE_Y, trackScale);
+  const { points } = await loadCircuit(CIRCUITS[i].key, TABLE_Y, trackScale, trackQuality);
   if (token !== loadToken) return; // a newer press superseded this one
   try {
     const next = createTrack({ tableY: TABLE_Y, vmax: CAR.vmax, points, quality: trackQuality });

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CIRCUIT_LIST, FALLBACK } from './circuit-data.js';
-import { cutCorners } from './circuit-smooth.js';
+import { smoothForQuality } from './circuit-smooth.js';
 
 /**
  * Closed slot-car circuit (default figure-8 with an overpass, or a real F1 layout) built on a
@@ -351,10 +351,10 @@ export function circuitPoints(coords, tableY, scale = 1) {
  * network fetch: every player builds exactly the same track (the leaderboard compares them), and offline play works.
  * @returns {Promise<{ points: THREE.Vector3[], source: 'builtin' | 'embedded' }>}
  */
-export async function loadCircuit(key, tableY, scale = 1) {
+export async function loadCircuit(key, tableY, scale = 1, quality = 'medium') {
   const def = CIRCUITS.find((c) => c.key === key) || CIRCUITS[0];
   if (!def.id) return { points: figure8Points(tableY, scale), source: 'builtin' };
-  return { points: circuitPoints(cutCorners(FALLBACK[def.id]), tableY, scale), source: 'embedded' };
+  return { points: circuitPoints(smoothForQuality(FALLBACK[def.id], quality), tableY, scale), source: 'embedded' };
 }
 
 /**
