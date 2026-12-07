@@ -7,7 +7,7 @@
       name="viewport"
       content="initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, width=device-width, height=device-height, user-scalable=0"
     />
-    <title>TABLETOP GP</title>
+    <title>THUMBTOP GP</title>
   </head>
   <body class="app">
     <div class="today" id="today" hidden>
@@ -18,8 +18,10 @@
         <span id="rec-time"></span>
       </div>
     </div>
-    <p class="subtitle">Slot-car racing on your table</p>
-    <div class="build">build: hi-res 2560</div>
+    <div class="welcome" id="welcome" hidden>
+      <video id="welcome-video" src="thumbtop-featured.mp4" muted loop playsinline preload="metadata"></video>
+    </div>
+    <p class="subtitle">Slot-car racing for your thumb</p>
     <button class="start-button" id="start-button"><span class="label">Play</span><span class="spin" aria-hidden="true"></span></button>
     <script type="module" src="splash.ts" defer></script>
   </body>

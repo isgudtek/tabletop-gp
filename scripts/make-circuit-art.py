@@ -17,7 +17,7 @@ _block = _src[_src.index('export const circuitCities'):]
 cities = dict(re.findall(r'"([a-z0-9-]+)": "([^"]+)"', _block))
 S = 1080
 BG = (18, 20, 28)
-LOGO = Image.open('src/client/logo.webp').convert('RGBA')
+LOGO = Image.open('public/thumbtop-logo.png').convert('RGBA')
 LOGO = LOGO.resize((1000, round(LOGO.height * 1000 / LOGO.width)), Image.LANCZOS)
 
 def font(sz):
@@ -97,4 +97,5 @@ def make(key, pts, heading, out_dir):
 for key, pts in [('figure8', None)] + [(c['id'], data['f'][c['id']]) for c in data['l']]:
     make(key, pts, 'CIRCUIT OF THE DAY', 'public/circuits')
     make(key, pts, 'NEW FASTEST LAP', 'public/circuits-record')
+    make(key, pts, 'NEW CHALLENGE', 'public/circuits-challenge')
 print('rendered', len(names), 'circuits x 2 sets')

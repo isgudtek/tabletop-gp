@@ -3,7 +3,7 @@ import { buildCarModel, CAR_MODELS } from './cars.js';
 import { LANE_OFFSETS } from './track.js';
 
 export const CAR = { vmax: 1.6, grabRadius: 0.08, gravity: 9.81 };
-export const PENALTY = 1.5; // seconds a de-slotted car waits before it is placed back on the slot
+export const PENALTY = 0.6; // seconds a de-slotted car tumbles before it is placed back on the slot
 
 const UP = new THREE.Vector3(0, 1, 0);
 const FWD = new THREE.Vector3(0, 0, -1);
@@ -12,6 +12,7 @@ const _b = new THREE.Vector3();
 const _v = new THREE.Vector3();
 const _q = new THREE.Quaternion();
 const _q2 = new THREE.Quaternion();
+const _box = new THREE.Box3();
 
 const rand = (s) => (Math.random() - 0.5) * 2 * s;
 
@@ -178,7 +179,7 @@ export class Car {
       if (o.isMesh) {
         const mat = o.material.clone();
         mat.transparent = true;
-        mat.opacity = 0.28;
+        mat.opacity = 0.35;
         mat.depthWrite = false;
         if (mat.color) mat.color.setHex(color);
         o.material = mat;
@@ -293,6 +294,14 @@ export class Car {
       this.mesh.quaternion.premultiply(_q).normalize();
     }
     if (contact && Math.hypot(this.vel.x, this.vel.z) < 0.4) this._uprighten(dt, 8);
+    // A tilted body can dip one corner below the surface while its origin sits on it. Lift the car so its lowest point rests on the ground.
+    if (contact) {
+      _v.copy(UP).applyQuaternion(this.mesh.quaternion);
+      if (_v.y < 0.999) {
+        _box.setFromObject(this.mesh);
+        if (_box.min.y < ground) p.y += ground - _box.min.y;
+      }
+    }
 
     // Recovery penalty: the car is placed back on the nearest slot point when it runs out.
     if (this.penalty > 0) {

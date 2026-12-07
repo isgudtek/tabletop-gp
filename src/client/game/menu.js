@@ -78,7 +78,10 @@ export function mountResults(actions) {
     return b;
   };
   const againBtn = option('RACE AGAIN', actions.again);
-  buttons.append(againBtn, option('EXIT TO MENU', actions.exit));
+  againBtn.id = 'results-again';
+  const exitBtn = option('EXIT TO MENU', actions.exit);
+  exitBtn.id = 'results-exit';
+  buttons.append(againBtn, exitBtn);
   card.append(title, table, note, buttons);
   wrap.appendChild(card);
   document.body.appendChild(wrap);
@@ -96,7 +99,7 @@ export function mountResults(actions) {
       );
       note.style.display = lines.length ? 'flex' : 'none';
     },
-    show(r, circuit, lines = []) {
+    show(r, circuit, lines = [], extra = []) {
       this.setNote(lines);
       const won = r.winner === 'player';
       title.textContent = r.mode === 'TT' ? 'TIME TRIAL COMPLETE' : won ? 'YOU WIN' : `${r.rivalName} WINS`;
@@ -108,6 +111,7 @@ export function mountResults(actions) {
         ['Your best lap', fmt(r.playerBest)],
         ...(r.mode === 'VS' ? [[`${r.rivalName} best lap`, fmt(r.rivalBest)]] : []),
         ['Total time', fmt(r.total)],
+        ...extra.map((text) => [text, '']), // full-text lines, e.g. "FINISHED P1"
       ];
       table.replaceChildren(
         ...rows.map(([k, v]) => {
@@ -124,6 +128,10 @@ export function mountResults(actions) {
     },
     hide() {
       wrap.style.display = 'none';
+    },
+    /** True while the results card is on screen (the "?" text reads it). */
+    get open() {
+      return wrap.style.display !== 'none';
     },
   };
 }
@@ -144,6 +152,7 @@ const STYLE = `
 #title button:hover { border-color: rgba(190,140,255,0.6); }
 #title button.on { background: rgba(92,46,160,0.6); border-color: #b48cff; color: #fff; }
 #title button:disabled { opacity: .4; cursor: default; }
+#title button[data-act=haunted], #title button[data-act=quality] { display: none !important; }
 /* HAUNTED: black with a glowing yellow label and slime drips, spookier than the other chips. */
 #title button[data-act=haunted] { position: relative; overflow: visible; background: #050505; border: 1px solid #3a3200; color: #ffd400;
   font-family: Georgia, 'Times New Roman', serif; font-style: italic; letter-spacing: .1em;
@@ -183,19 +192,31 @@ const STYLE = `
 #title .foot button { padding: 5px 9px; min-height: 0; font-size: 10px; color: #8f86a8; }
 #title .foot .keys { font: 600 9px monospace; color: #6f6788; letter-spacing: .04em; }
 #title .board-slot:empty { display: none; }
-/* Leaderboard: on wide screens a card like the main one (#title .card), mirrored on the right. */
-#board { flex-direction: column; gap: 9px; font-family: monospace; color: #e8e2f5; }
-#board.card { pointer-events: auto; width: 300px; max-height: 96vh; overflow-y: auto; padding: 16px 16px 12px; border-radius: 16px; box-sizing: content-box;
+/* Panels: on wide screens a card like the main one (#title .card). The .panel class is shared by the personal UNLOCKED
+   CIRCUITS panel (#profile) and the leaderboard (#board); everything else stays board-specific. */
+.panel { flex-direction: column; gap: 9px; font-family: monospace; color: #e8e2f5; }
+.panel.card { pointer-events: auto; width: 340px; max-height: 96vh; overflow-y: auto; padding: 16px 16px 12px; border-radius: 16px; box-sizing: content-box;
   background: rgba(12,14,24,0.62); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 1px solid rgba(255,255,255,0.08);
   box-shadow: 0 0 60px rgba(120,60,255,0.16); scrollbar-width: thin; }
-#board .bhead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-#board h2 { margin: 0; font: 700 20px Georgia, 'Times New Roman', serif; letter-spacing: .12em; color: #f1eaff; text-shadow: 0 0 16px rgba(170,110,255,0.5); white-space: nowrap; }
-#board .kicker { font: 600 9px monospace; letter-spacing: .28em; color: #8f86a8; text-transform: uppercase; }
-#board .stats { display: flex; gap: 6px; }
-#board .stat { flex: 1; padding: 7px 8px; border-radius: 8px; background: rgba(20,22,34,0.8); border: 1px solid rgba(255,255,255,0.1); }
-#board .stat b { display: block; font: 700 16px monospace; color: #ffd400; }
-#board .stat span { font: 600 9px monospace; letter-spacing: .14em; color: #a79cc4; }
-#board .msg { font: 600 11px monospace; color: #c9bfe0; line-height: 1.45; }
+.panel .bhead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.panel h2 { margin: 0; font: 700 20px Georgia, 'Times New Roman', serif; letter-spacing: .12em; color: #f1eaff; text-shadow: 0 0 16px rgba(170,110,255,0.5); white-space: nowrap; }
+.panel .kicker { font: 600 9px monospace; letter-spacing: .28em; color: #8f86a8; text-transform: uppercase; }
+.panel .stats { display: flex; gap: 6px; }
+.panel .stat { flex: 1; padding: 7px 8px; border-radius: 8px; background: rgba(20,22,34,0.8); border: 1px solid rgba(255,255,255,0.1); }
+.panel .stat b { display: block; font: 700 16px monospace; color: #ffd400; }
+.panel .stat span { font: 600 9px monospace; letter-spacing: .14em; color: #a79cc4; }
+.panel .msg { font: 600 11px monospace; color: #c9bfe0; line-height: 1.45; }
+/* Personal achievements inside #profile: a short chip list, one line each. */
+.panel .ach { display: flex; flex-direction: column; gap: 3px; }
+.panel .ach .a { display: flex; justify-content: space-between; gap: 8px; align-items: center; padding: 5px 8px; border-radius: 6px;
+  font: 600 12px monospace; background: rgba(20,22,34,0.6); }
+.panel .ach .a b { color: #ffd400; font-weight: 700; }
+.panel .ach .a span { color: #a79cc4; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; }
+/* A teaser row: dashed, dimmed, and hinting at something that is not built yet. */
+.panel .ach .soon { background: rgba(20,22,34,0.3); border: 1px dashed rgba(255,255,255,0.14); color: #6f6788; }
+.panel .ach .soon b { color: #ffd400; opacity: .5; letter-spacing: .12em; font-size: 10px; }
+.panel .ach .none { font: 600 11px monospace; color: #a79cc4; padding: 10px; border-radius: 8px; text-align: center;
+  border: 1px dashed rgba(255,255,255,0.14); }
 #board .tabs { display: flex; }
 #board .tabs button { flex: 1; font: 700 11px monospace; letter-spacing: .08em; padding: 7px 6px; min-height: 32px; cursor: pointer;
   border: 1px solid rgba(255,255,255,0.12); background: rgba(20,22,34,0.8); color: #d8d0ea; margin-left: -1px; }
@@ -213,12 +234,12 @@ const STYLE = `
 #board .gap { text-align: center; color: #6f6788; font: 700 10px monospace; line-height: 1; }
 #board .empty { font: 600 11px monospace; color: #a79cc4; padding: 12px 10px; border-radius: 8px; text-align: center; border: 1px dashed rgba(255,255,255,0.14); }
 /* Phones: inside the main card, no card chrome of its own, and a shorter list. */
-#board.docked { gap: 7px; }
-#board.docked .bhead { display: none; }
+.panel.docked { gap: 7px; }
+.panel.docked .bhead { display: none; }
 #board.docked .rows { max-height: 22vh; overflow-y: auto; }
-#board.docked .stat b { font-size: 14px; }
+.panel.docked .stat b { font-size: 14px; }
 /* Phones: the title card does not scroll. Best laps open in a popup; SOUND sits top-left, BEST LAPS top-right. */
-#board-open { display: none; position: absolute; top: -58px; right: 0; z-index: 2; font: 700 15px monospace; letter-spacing: .08em; padding: 10px 14px;
+#board-open { display: block; position: absolute; top: -58px; right: 0; z-index: 2; font: 700 15px monospace; letter-spacing: .08em; padding: 10px 14px;
   min-height: 42px; border-radius: 12px; cursor: pointer; border: 1px solid rgba(190,140,255,0.5); background: rgba(20,22,34,0.9); color: #e8e2f5; }
 #board-pop { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; padding: 16px; box-sizing: border-box;
   background: rgba(5,6,10,0.7); z-index: 25; font-family: monospace; }
@@ -226,6 +247,20 @@ const STYLE = `
 #board-pop #board.docked { width: min(340px, 92vw); max-height: 80vh; box-sizing: border-box; padding: 16px; border-radius: 16px;
   background: rgba(12,14,24,0.97); border: 1px solid rgba(255,255,255,0.1); gap: 9px; }
 #board-pop #board.docked .rows { max-height: 52vh; overflow-y: auto; }
+/* Tab pills for the two sections of the one panel, styled like the PLAY / RULES control: no gap, a shared middle
+   border (the -1px overlap) and rounded on the outer corners only. They live on <body> rather than in #title, so
+   z-index 26 puts them above the panel popup (25), and the fixed position never moves when the menu opens or closes.
+   Both tabs share the 200px row equally, so YOU gets the same room as BOARD. */
+#panel-btns { display: flex; gap: 0; align-items: center; width: 200px; position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 12px); right: 12px; z-index: 26; pointer-events: auto; }
+#panel-btns #board-open, #panel-btns #profile-open { position: static; top: auto; right: auto; margin-left: -1px; }
+#panel-btns > *:first-child { border-radius: 8px 0 0 8px; margin-left: 0; }
+#panel-btns > *:last-child { border-radius: 0 8px 8px 0; }
+#panel-btns > button { flex: 1 1 0; min-width: 0; box-sizing: border-box; text-align: center; padding: 0 8px; }
+#panel-btns > button.on { background: rgba(92,46,160,0.6); border-color: #b48cff; color: #fff; }
+#profile-open { display: block; position: absolute; top: -58px; right: 128px; z-index: 2; font: 700 15px monospace; letter-spacing: .08em;
+  padding: 10px 14px; min-height: 42px; border-radius: 12px; cursor: pointer; border: 1px solid rgba(190,140,255,0.5);
+  background: rgba(20,22,34,0.9); color: #e8e2f5; }
 @media (max-width: 760px) {
   #title .card { max-height: none; overflow: visible; position: relative; padding: 12px 12px 20px; }
   #title .foot { position: absolute; top: -58px; right: 150px; left: auto; bottom: auto; padding: 0; z-index: 2; }
@@ -233,6 +268,7 @@ const STYLE = `
   #title .foot button { padding: 10px 14px; min-height: 42px; font-size: 15px; border-radius: 12px; }
   #title .board-slot { display: none; }
   #board-open { display: block; }
+  #profile-open { display: block; }
   #title .start { margin-top: 4px; }
 }
 @media (max-width: 760px) {
@@ -275,7 +311,7 @@ const STYLE = `
 #chooser .grid button.locked canvas { opacity: .8; }
 #chooser .grid button .day { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); line-height: 1.2; white-space: nowrap; max-width: 94%; overflow: hidden; text-overflow: ellipsis;
   font: 700 10px monospace; letter-spacing: .08em; color: #ffd400; background: rgba(5,6,10,0.85); padding: 3px 6px; border-radius: 5px; }
-#chooser .grid button:not(.locked) .day { display: none; }
+#chooser .grid button:not(.locked):not(.next) .day { display: none; }
 #chooser .grid button.next .day { color: #fff; background: rgba(92,46,160,0.9); }
 #chooser .close { font: 700 12px monospace; padding: 8px 14px; border-radius: 8px; cursor: pointer; background: rgba(20,22,34,0.8); color: #d8d0ea;
   border: 1px solid rgba(255,255,255,0.12); }
@@ -300,8 +336,8 @@ const STYLE = `
 @media (max-width: 760px) {
   #title .foot { position: fixed; top: 12px; left: 12px; right: auto; bottom: auto; padding: 0; z-index: 26; }
   #title .foot .keys { display: none; }
-  #board-open { position: fixed; top: 12px; right: 12px; left: auto; z-index: 26; display: grid; }
-  #title .foot button, #board-open { width: 48px; height: 48px; min-height: 48px; padding: 0; border-radius: 50%; display: grid; place-items: center;
+  #board-open { display: grid; }
+  #title .foot button, #board-open, #profile-open { width: 48px; height: 48px; min-height: 48px; padding: 0; border-radius: 50%; display: grid; place-items: center;
     font-size: 0; color: #e8e2f5; background: rgba(12,14,24,0.72); border: 1px solid rgba(190,140,255,0.45);
     box-shadow: 0 4px 16px rgba(0,0,0,0.35); cursor: pointer; }
   #title .foot button svg, #board-open svg { width: 22px; height: 22px; }
@@ -313,17 +349,17 @@ const STYLE = `
     display: none; place-items: center; cursor: pointer; padding: 0; color: #e8e2f5; background: rgba(12,14,24,0.72); border: 1px solid rgba(190,140,255,0.45);
     box-shadow: 0 4px 16px rgba(0,0,0,0.35); pointer-events: auto; }
   #preview-cam svg { width: 22px; height: 22px; }
-  #title.menu-closed #chrome-foot, #title.menu-closed #board-open { top: auto; bottom: 12px; }
-  #title #chrome-foot, #title #board-open { pointer-events: auto; }
+  #title.menu-closed #chrome-foot { top: auto; bottom: 12px; }
+  #title #chrome-foot { pointer-events: auto; }
   #title button[data-act=haunted] { display: none !important; }
 #best-flash { position: fixed; left: 50%; top: 18%; transform: translate(-50%, -50%); z-index: 40; pointer-events: none; display: none; font: 700 22px monospace; color: #ffd400; background: rgba(5,6,10,0.82); padding: 12px 18px; border-radius: 14px; border: 2px solid #ffd400; text-align: center; letter-spacing: .08em; box-shadow: 0 0 24px rgba(255,212,0,0.5); }
-#board-open { width: auto; height: 48px; padding: 0 16px; border-radius: 24px; font: 700 12px monospace; font-size: 12px; letter-spacing: .1em; color: #fff; white-space: nowrap; }
+#board-open, #profile-open { width: auto; height: 48px; padding: 0 16px; border-radius: 24px; font: 700 12px monospace; font-size: 12px; letter-spacing: .1em; color: #fff; white-space: nowrap; }
   #menu-hide { position: absolute; top: 8px; right: 8px; z-index: 3; font: 700 10px monospace; letter-spacing: .1em; padding: 6px 9px; border-radius: 8px;
     cursor: pointer; background: rgba(20,22,34,0.9); color: #e8e2f5; border: 1px solid rgba(190,140,255,0.45); }
   #gas-pad { position: fixed; width: 84px; height: 84px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.55); background: transparent;
     color: rgba(255,255,255,0.8); font: 700 13px monospace; letter-spacing: .15em; align-items: center; justify-content: center;
-    touch-action: none; user-select: none; -webkit-user-select: none; z-index: 6; }
-  #intro-logo { position: fixed; z-index: 11; width: min(64vw, 260px); height: auto; transform: translate(-50%, -50%); pointer-events: none; }
+    touch-action: none; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; z-index: 6; }
+  #intro-logo { position: fixed; z-index: 13; top: calc(env(safe-area-inset-top, 0px) + 8px); left: 50%; width: min(56vw, 220px); height: auto; transform: translateX(-50%); pointer-events: none; }
 }
 @media (min-width: 761px) { #intro-logo { display: none !important; } }
 `;
@@ -331,7 +367,7 @@ const STYLE = `
 /**
  * Title screen: circuit, play mode (SOLO / VS AI), rival, rules, car, START. Mobile first: on narrow
  * screens it becomes a bottom sheet with finger-sized controls.
- * @param {{ prev, next, pick, scale, setPlay, setRival, setLaps, start, toggleSound }} actions
+ * @param {{ prev, next, tick, pick, scale, setPlay, setRival, setLaps, start, toggleSound }} actions
  * @param {(canvas: HTMLCanvasElement, index: number, state: string) => void} drawPreview
  * @param {{ label: string, name: string }[]} circuits
  */
@@ -371,7 +407,7 @@ export function mountTitle(actions, drawPreview, circuits, garage) {
       </div>
       <div class="sec"><span class="lab">RULES</span>
         <div class="chips">
-          <div class="seg" data-group="laps"><button data-value="3">3<small>laps</small></button><button data-value="5">5<small>laps</small></button><button data-value="0">QUALI<small>no limit</small></button></div>
+          <div class="seg" data-group="laps"><button data-value="3">3<small>laps</small></button><button data-value="5">5<small>laps</small></button><button data-value="10">10<small>laps</small></button><button data-value="0">QUALI<small>no limit</small></button></div>
           <button data-act="day" title="Day or night (N)"></button>
           <button data-act="haunted" title="Monsters on the track"></button>
           <button data-act="quality" title="Track detail: low, medium or high"></button>
@@ -436,6 +472,7 @@ export function mountTitle(actions, drawPreview, circuits, garage) {
         <div class="gprev"></div>
         <button class="arrow" data-g="next" aria-label="Next car">&#9654;</button>
       </div>
+      <div class="glock"></div>
       <div class="gstats"></div>
     </div></div>`;
   document.body.appendChild(garagePop);
@@ -446,6 +483,8 @@ export function mountTitle(actions, drawPreview, circuits, garage) {
   });
   q('[data-act=garage]').addEventListener('click', () => (garagePop.style.display = 'flex'));
   const gname = gq('.gname');
+  const glock = gq('.glock');
+  Object.assign(glock.style, { font: '700 12px monospace', color: '#f0b86a', margin: '6px 0', display: 'none' });
   gq('[data-g=prev]').addEventListener('click', () => actions.cycleCar(-1));
   gq('[data-g=next]').addEventListener('click', () => actions.cycleCar(1));
   gq('.gprev').appendChild(garage.canvas);
@@ -463,6 +502,45 @@ export function mountTitle(actions, drawPreview, circuits, garage) {
   q('[data-act=haunted]').addEventListener('click', () => actions.toggleHaunted());
   q('[data-act=quality]').addEventListener('click', () => actions.cycleQuality());
 
+  // Swipe on a control: a clear horizontal flick calls onLeft or onRight. The browser fires a click after the
+  // flick when the pointer ends on the same control, so that click is swallowed. Otherwise the button under the
+  // finger (the chooser or the garage) would also open.
+  let suppressClickUntil = 0;
+  const swipeable = (el, onLeft, onRight, tick) => {
+    let start = null;
+    el.style.touchAction = 'pan-y'; // vertical scrolling stays with the page
+    el.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      start = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    });
+    el.addEventListener('pointerup', (e) => {
+      if (!start || e.pointerId !== start.id) return;
+      const dx = e.clientX - start.x;
+      const dy = e.clientY - start.y;
+      start = null;
+      if (Math.abs(dx) < 40 || Math.abs(dx) <= 1.5 * Math.abs(dy)) return;
+      suppressClickUntil = performance.now() + 400;
+      tick?.(); // the swipe swallows the click, so it plays the arrow tick itself
+      if (dx < 0) onLeft();
+      else onRight();
+    });
+    el.addEventListener('pointercancel', () => (start = null));
+    el.addEventListener(
+      'click',
+      (e) => {
+        if (performance.now() >= suppressClickUntil) return;
+        suppressClickUntil = 0;
+        e.stopPropagation();
+        e.preventDefault();
+      },
+      true,
+    );
+  };
+  // Circuit row: swipe left = next circuit, swipe right = previous circuit.
+  swipeable(q('.circuit'), () => actions.next(), () => actions.prev(), actions.tick);
+  // Car row: swipe left = next car, swipe right = previous car.
+  swipeable(q('[data-act=garage]').parentElement, () => actions.cycleCar(1), () => actions.cycleCar(-1), actions.tick);
+
   for (const [group, fn] of [['play', actions.setPlay], ['rival', actions.setRival], ['laps', actions.setLaps]]) {
     root.querySelectorAll(`[data-group=${group}] button`).forEach((b) =>
       b.addEventListener('click', () => fn(group === 'laps' ? Number(b.dataset.value) : b.dataset.value)),
@@ -479,6 +557,7 @@ export function mountTitle(actions, drawPreview, circuits, garage) {
     },
     /**
      * @param {{ index: number, name: string, mode: string, rivalKey: string, laps: number, busy: boolean, muted: boolean,
+     *   playerModel: string, garageCar: string, lockedCar: string | null, unlockDays: number,
      *   rivalsEnabled: boolean, unlock: { count: number, total: number, playedToday: boolean, message: string } }} s
      */
     refresh(s) {
@@ -487,7 +566,7 @@ export function mountTitle(actions, drawPreview, circuits, garage) {
         drawnIndex = s.index;
       }
       q('.name').textContent = s.name;
-      // Tiles: the rail. Figure-8 first, then today's track, then the days after it. Open ones are playable.
+      // Tiles: the rail. Today's track first, then the days after it. Open ones are playable.
       const u = s.unlock;
       for (const i of u.rail) grid.appendChild(thumbs[i].b);
       thumbs.forEach((t, i) => {
@@ -500,9 +579,18 @@ export function mountTitle(actions, drawPreview, circuits, garage) {
         t.b.classList.toggle('on', i === s.index);
         t.b.classList.toggle('locked', locked);
         t.b.classList.toggle('next', !locked && u.days[i] === 0);
-        t.b.title = locked ? `${circuits[i].name}: opens on its day` : circuits[i].name;
         const d = u.days[i];
-        t.day.textContent = !locked ? (d === 0 ? 'TODAY' : '') : `\u{1F512} ${d == null ? 'LOCKED' : d === 1 ? 'TOMORROW' : `IN ${d} DAYS`}`;
+        const today = !locked && d === 0;
+        t.b.title = locked
+          ? `${circuits[i].name}: opens on its day`
+          : today
+            ? `${circuits[i].name}: circuit of the day`
+            : circuits[i].name;
+        t.day.textContent = today
+          ? 'TODAY'
+          : locked
+            ? `\u{1F512} ${d == null ? 'LOCKED' : d === 1 ? 'TOMORROW' : `IN ${d} DAYS`}`
+            : '';
       });
       chooserSub.innerHTML = '';
       const open = document.createElement('b');
@@ -516,12 +604,18 @@ export function mountTitle(actions, drawPreview, circuits, garage) {
         b.disabled = !s.rivalsEnabled || s.busy;
         b.style.opacity = s.rivalsEnabled ? '1' : '0.4';
       }
-      for (const b of groupButtons('laps')) b.classList.toggle('on', (Number(b.dataset.value) || Infinity) === s.laps);
+      for (const b of groupButtons('laps')) {
+        const v = Number(b.dataset.value);
+        // SOLO races QUALI only; VS AI needs a lap count and never runs an endless race.
+        const allowed = play === 'ai' ? v !== 0 : v === 0;
+        b.classList.toggle('on', (v || Infinity) === s.laps);
+        b.disabled = s.busy || !allowed;
+        b.style.opacity = allowed ? '1' : '0.4';
+      }
       for (const b of groupButtons('play')) b.disabled = s.busy;
-      for (const b of groupButtons('laps')) b.disabled = s.busy;
       const startBtn = q('[data-act=start]');
       startBtn.disabled = s.busy || s.locked;
-      startBtn.textContent = s.locked ? '\u{1F512} LOCKED' : 'START RACE';
+      startBtn.textContent = s.locked ? '\u{1F512} LOCKED' : s.challenge ? 'CHALLENGE' : 'START RACE';
       for (const sel of ['[data-act=prev]', '[data-act=next]', '[data-act=choose]', '[data-act=day]', '[data-act=haunted]']) q(sel).disabled = s.busy;
       const sb = q('[data-act=sound]');
       sb.innerHTML = s.muted ? SPEAKER_OFF : SPEAKER_ON;
@@ -531,10 +625,17 @@ export function mountTitle(actions, drawPreview, circuits, garage) {
       const h = q('[data-act=haunted]');
       h.textContent = s.haunted ? '\u2620 HAUNTED: ON' : '\u2620 HAUNTED: OFF';
       h.classList.toggle('on', !!s.haunted);
-      const chosen = garage.models.find((m) => m.key === s.playerModel);
-      q('[data-act=garage]').textContent = `${chosen.name}  \u203A`;
-      gname.textContent = chosen.name;
-      for (const k of ['top', 'accel', 'grip']) statRows[k].style.width = `${chosen.stats[k]}%`;
+      const racing = garage.models.find((m) => m.key === s.playerModel);
+      q('[data-act=garage]').textContent = `${racing.name}  \u203A`;
+      // The garage popup shows the car under the arrows, which may be locked. START still races the open car.
+      const shown = garage.models.find((m) => m.key === s.garageCar) ?? racing;
+      const locked = !!s.lockedCar;
+      gname.textContent = locked ? `${shown.name}  \u{1F512}` : shown.name;
+      glock.style.display = locked ? '' : 'none';
+      glock.textContent = `LOCKED - unlocks after ${s.unlockDays} race days`;
+      gstats.style.opacity = locked ? '0.3' : '1';
+      gstats.style.filter = locked ? 'grayscale(1)' : '';
+      for (const k of ['top', 'accel', 'grip']) statRows[k].style.width = `${shown.stats[k]}%`;
     },
   };
 }
@@ -552,17 +653,17 @@ const fmtLap = (ms) => {
 export function mountBoard(onScope) {
   const wrap = document.createElement('div');
   wrap.id = 'board';
+  wrap.classList.add('panel');
   wrap.style.display = 'none';
+  // Wrapped in .lb so the tab pills above can show either this leaderboard or the personal panel.
   wrap.innerHTML = `
-    <div class="bhead"><h2>LEADERBOARD</h2><span class="kicker">Best laps</span></div>
-    <div class="stats">
-      <div class="stat"><b class="v-next">-</b><span>TODAY'S TRACK</span></div>
-      <div class="stat"><b class="v-open">1/41</b><span>CIRCUITS</span></div>
-    </div>
-    <div class="msg"></div>
-    <div class="tabs"><button type="button" data-scope="daily">TODAY</button><button type="button" data-scope="all">ALL TIME</button></div>
-    <div class="circ"></div>
-    <div class="rows"></div>`;
+    <div class="lb">
+      <div class="bhead"><h2>LEADERBOARD</h2><span class="kicker">Best laps</span></div>
+      <div class="tabs"><button type="button" data-scope="all">THIS SUB</button><button type="button" data-scope="world">WORLD</button></div>
+      <div class="msg scope-note"></div>
+      <div class="circ"></div>
+      <div class="rows"></div>
+    </div>`;
   const q = (sel) => wrap.querySelector(sel);
   const rows = q('.rows');
   for (const b of wrap.querySelectorAll('.tabs button')) {
@@ -602,21 +703,35 @@ export function mountBoard(onScope) {
       wrap.classList.toggle('card', !docked);
     },
     /**
-     * @param {{ status: 'loading'|'ready'|'offline', username: string|null, nextUnlock: string, scope: 'daily'|'all', today: string,
+     * @param {{ status: 'loading'|'ready'|'offline', username: string|null, nextUnlock: string, scope: 'daily'|'all'|'world', today: string,
      *   unlocked: number, total: number, message: string, circuit: string,
      *   board: { top: { rank: number, username: string, lapMs: number }[], me: object|null } | null }} s
      */
     render(s) {
-      q('.v-next').textContent = s.nextUnlock || 'DONE';
-      q('.v-open').textContent = `${s.unlocked}/${s.total}`;
       for (const b of wrap.querySelectorAll('.tabs button')) b.classList.toggle('on', b.dataset.scope === s.scope);
-      q('.msg').textContent = s.message;
-      q('.circ').textContent = s.scope === 'daily' ? `${s.circuit.toUpperCase()} \u00b7 ${s.today || 'TODAY'}` : s.circuit.toUpperCase();
+      // The world record is one lap across every subreddit; the sub board is this installation's own list.
+      const scopeNote = q('.scope-note');
+      scopeNote.textContent =
+        s.scope === 'world'
+          ? 'WORLD: the fastest lap ever set on this circuit, across every subreddit.'
+          : s.scope === 'all'
+            ? 'THIS SUB: the fastest laps set in this subreddit.'
+            : '';
+      scopeNote.style.display = scopeNote.textContent ? 'block' : 'none';
+      q('.circ').textContent = s.scope === 'daily' ? `${s.circuit.toUpperCase()} \u00B7 ${s.today || 'TODAY'}` : s.circuit.toUpperCase();
       if (s.status === 'loading') return rows.replaceChildren(note('Loading...'));
       if (s.status === 'offline') return rows.replaceChildren(note('Leaderboard offline. Times are not saved.'));
       const b = s.board;
       if (!b) return rows.replaceChildren(note('Loading...'));
-      if (!b.top.length) return rows.replaceChildren(note(s.scope === 'daily' ? 'No laps today yet. Set the first time!' : 'No laps yet. Set the first time!'));
+      if (!b.top.length) {
+        const empty =
+          s.scope === 'world'
+            ? 'No world record yet. Be the first!'
+            : s.scope === 'daily'
+              ? 'No laps today yet. Set the first time!'
+              : 'No laps yet. Set the first time!';
+        return rows.replaceChildren(note(empty));
+      }
       const mine = s.username;
       const list = b.top.map((e) => row(e, e.username === mine));
       if (b.me && !b.top.some((e) => e.username === b.me.username)) {
@@ -627,5 +742,270 @@ export function mountBoard(onScope) {
       }
       rows.replaceChildren(...list);
     },
+  };
+}
+
+/**
+ * Personal panel, split out of the leaderboard: the UNLOCKED CIRCUITS stats plus the player's own achievements. The
+ * sub/world board stays a pure ranking list.
+ */
+export function mountProfile() {
+  const wrap = document.createElement('div');
+  wrap.id = 'profile';
+  wrap.classList.add('panel');
+  wrap.style.display = 'none';
+  wrap.innerHTML = `
+    <div class="bhead"><h2 class="who"></h2><span class="kicker">Your progress</span></div>
+    <div class="stats">
+      <div class="stat"><b class="v-next">-</b><span>TODAY'S TRACK</span></div>
+      <div class="stat"><b class="v-open">1/41</b><span>CIRCUITS</span></div>
+    </div>
+    <div class="msg"></div>
+    <div class="ach"></div>`;
+  const q = (sel) => wrap.querySelector(sel);
+  return {
+    el: wrap,
+    show: (on) => (wrap.style.display = on ? 'flex' : 'none'),
+    /** Phones: inside its own popup. Wide screens: a card of its own inside the title layer. */
+    dock(slot, pane) {
+      const docked = !!slot;
+      (docked ? slot : pane).appendChild(wrap);
+      wrap.classList.toggle('docked', docked);
+      wrap.classList.toggle('card', !docked);
+    },
+    /**
+     * @param {{ status: 'loading'|'ready'|'offline', username: string, nextUnlock: string, unlocked: number, total: number,
+     *   message: string, achievements: { label: string, value: string }[] }} s
+     */
+    render(s) {
+      // The heading is the player's own name, exactly as Reddit knows it; PLAYER only when logged out.
+      q('.who').textContent = s.username || 'PLAYER';
+      q('.v-next').textContent = s.nextUnlock || 'DONE';
+      q('.v-open').textContent = `${s.unlocked}/${s.total}`;
+      q('.msg').textContent = s.message;
+      const rows = (s.achievements ?? []).map(({ label, value, mystery }) => {
+        const el = document.createElement('div');
+        el.className = mystery ? 'a soon' : 'a';
+        const k = document.createElement('span');
+        k.textContent = label;
+        const v = document.createElement('b');
+        v.textContent = value;
+        el.append(k, v);
+        return el;
+      });
+      if (!rows.length) {
+        const none = document.createElement('div');
+        none.className = 'none';
+        none.textContent = 'No achievements yet.';
+        rows.push(none);
+      }
+      q('.ach').replaceChildren(...rows);
+    },
+  };
+}
+
+/**
+ * QUALI menu: shown after the second lap of a quali run. IMPROVE starts the run again from the start line; BACK TO MENU
+ * leaves the run; POST CHALLENGE publishes the best finished lap of the run as a challenge post. POST WIN (shown only
+ * when the run beat a challenge) posts the win.
+ * @param {{ improve: () => void, exit: () => void, post: () => Promise<unknown>, win: () => Promise<unknown> }} actions
+ */
+export function mountQualiMenu(actions) {
+  const wrap = document.createElement('div');
+  wrap.id = 'quali-menu';
+  Object.assign(wrap.style, {
+    position: 'fixed',
+    inset: '0',
+    display: 'none',
+    alignItems: 'center',
+    justifyContent: 'center',
+    background: 'rgba(5, 7, 10, 0.5)',
+    zIndex: '21',
+  });
+  const card = document.createElement('div');
+  Object.assign(card.style, {
+    width: 'min(300px, 88vw)',
+    boxSizing: 'border-box',
+    padding: '20px',
+    borderRadius: '16px',
+    background: 'rgba(12, 14, 24, 0.94)',
+    border: '2px solid #d4af37',
+    color: '#f3ead0',
+    font: '600 14px monospace',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '12px',
+  });
+  const title = document.createElement('div');
+  title.textContent = 'QUALI  2 LAPS';
+  title.style.font = '700 18px monospace';
+  const info = document.createElement('div');
+  info.style.color = '#c9d1dc';
+  // Shown only when this subreddit's moderators have turned challenge posts off.
+  const notice = document.createElement('div');
+  notice.textContent = 'Challenge posts disabled by subreddit moderators.';
+  Object.assign(notice.style, {
+    display: 'none',
+    font: '700 11px monospace',
+    letterSpacing: '.06em',
+    lineHeight: '1.5',
+    color: '#ffb4a2',
+  });
+  const improve = styleBtn(document.createElement('button'), false);
+  improve.textContent = 'IMPROVE';
+  improve.id = 'quali-improve';
+  improve.style.textAlign = 'center';
+  const menuBtn = styleBtn(document.createElement('button'), false);
+  menuBtn.textContent = 'BACK TO MENU';
+  menuBtn.id = 'quali-menu-btn';
+  menuBtn.style.textAlign = 'center';
+  const post = styleBtn(document.createElement('button'), false);
+  post.textContent = 'POST CHALLENGE';
+  post.id = 'quali-post';
+  post.style.textAlign = 'center';
+  post.style.borderColor = '#d4af37';
+  const win = styleBtn(document.createElement('button'), false);
+  win.textContent = 'POST WIN';
+  win.id = 'quali-win';
+  win.style.textAlign = 'center';
+  win.style.borderColor = '#58d68d';
+  win.style.display = 'none'; // only after a run that beat a challenge
+  card.append(title, info, notice, improve, win, menuBtn, post);
+  wrap.appendChild(card);
+  const achievementsEl = document.createElement('div');
+  achievementsEl.id = 'quali-achievements';
+  Object.assign(achievementsEl.style, {
+    position: 'absolute',
+    left: '50%',
+    top: '18%',
+    transform: 'translate(-50%, -50%)',
+    display: 'none',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    alignItems: 'stretch',
+    gap: '8px',
+    width: 'min(92vw, 520px)',
+    pointerEvents: 'none',
+  });
+  wrap.appendChild(achievementsEl);
+  document.body.appendChild(wrap);
+  const renderAchievements = (list) => {
+    achievementsEl.replaceChildren(...list.map(({ label, value }) => {
+      const block = document.createElement('div');
+      Object.assign(block.style, {
+        flex: '1 1 140px',
+        maxWidth: '240px', // one achievement stays a card instead of stretching the full row
+        minWidth: '0',
+        boxSizing: 'border-box',
+        padding: '8px 12px',
+        borderRadius: '12px',
+        background: 'rgba(5,6,10,0.88)',
+        border: '2px solid #ffd400',
+        boxShadow: '0 0 18px rgba(255,212,0,0.28)',
+        textAlign: 'center',
+        color: '#ffd400',
+        font: '700 13px monospace',
+        letterSpacing: '.08em',
+      });
+      const name = document.createElement('div');
+      name.textContent = label;
+      name.style.font = '700 10px monospace';
+      name.style.opacity = '0.8';
+      const time = document.createElement('div');
+      time.textContent = value;
+      time.style.font = '700 18px monospace';
+      time.style.marginTop = '2px';
+      block.append(name, time);
+      return block;
+    }));
+    achievementsEl.style.display = list.length ? 'flex' : 'none';
+  };
+
+  let busy = false; // a post request is in flight
+  let posted = false; // this run's challenge is saved: the button reads POSTED and stays off
+  let postable = false; // a lap was finished in this run
+  let winShown = false; // this run beat a challenge: POST WIN is offered
+  let winPosted = false; // this run's win is saved: the button reads WON POSTED and stays off
+  let postsAllowed = true; // this subreddit's moderators allow challenge posts
+  const paintPost = () => {
+    post.style.display = postsAllowed ? '' : 'none'; // disabled by the moderators: no CTA at all
+    post.textContent = posted ? 'POSTED' : 'POST CHALLENGE';
+    post.style.opacity = posted ? '0.45' : '';
+    post.style.cursor = posted ? 'default' : '';
+    post.disabled = busy || posted || !postable;
+  };
+  const paintWin = () => {
+    win.style.display = postsAllowed && winShown ? '' : 'none';
+    win.textContent = winPosted ? 'WON POSTED' : 'POST WIN';
+    win.style.opacity = winPosted ? '0.45' : '';
+    win.style.cursor = winPosted ? 'default' : '';
+    win.disabled = busy || winPosted;
+  };
+  const setBusy = (on) => {
+    busy = on;
+    improve.disabled = on;
+    menuBtn.disabled = on;
+    paintPost();
+    paintWin();
+  };
+  improve.addEventListener('click', () => {
+    if (!improve.disabled) actions.improve();
+  });
+  menuBtn.addEventListener('click', () => {
+    if (menuBtn.disabled) return;
+    wrap.style.display = 'none';
+    achievementsEl.style.display = 'none';
+    actions.exit();
+  });
+  post.addEventListener('click', () => {
+    if (post.disabled) return;
+    setBusy(true);
+    Promise.resolve(actions.post()).finally(() => setBusy(false));
+  });
+  win.addEventListener('click', () => {
+    if (win.disabled) return;
+    setBusy(true);
+    Promise.resolve(actions.win()).finally(() => setBusy(false));
+  });
+
+  return {
+    /**
+     * Shows the panel with the best lap text. `canPost` is false when no lap was finished. `canWin` shows POST WIN.
+     * `achievements` is a list of { label, value } blocks pinned above the card. `allowed` false hides both publish
+     * buttons and shows the moderator notice instead.
+     * A new run resets both buttons.
+     */
+    show(text, canPost, canWin = false, achievements = [], allowed = true) {
+      info.textContent = text;
+      renderAchievements(achievements);
+      postable = canPost;
+      posted = false;
+      winShown = canWin;
+      winPosted = false;
+      postsAllowed = allowed;
+      notice.style.display = allowed ? 'none' : 'block';
+      paintPost();
+      paintWin();
+      wrap.style.display = 'flex';
+    },
+    /** Call after the challenge post succeeds: the button reads POSTED and stays disabled until the next run. */
+    markPosted() {
+      posted = true;
+      paintPost();
+    },
+    /** Call after the win post succeeds: the button reads WON POSTED and stays disabled until the next run. */
+    markWinPosted() {
+      winPosted = true;
+      paintWin();
+    },
+    hide() {
+      wrap.style.display = 'none';
+      achievementsEl.style.display = 'none';
+    },
+    /** True while the QUALI menu is on screen (the "?" text reads it). */
+    get open() {
+      return wrap.style.display !== 'none';
+    },
+    setBusy,
   };
 }

@@ -143,7 +143,7 @@ function sponsorTexture([name, bg, fg, accent, tag]) {
 // Reddit billboards (public/sponsors/): Snoo and the game's name. Loaded once, shared by every track.
 const BILLBOARDS = {
   square: { file: 'sponsors/reddit-square.png', w: 0.12, h: 0.12 },
-  wide: { file: 'sponsors/tabletop-wide.png', w: 0.22, h: 0.11 },
+  wide: { file: 'thumbtop-logo.png', w: 0.22, h: 0.11 },
 };
 const billboardTex = {};
 function billboardTexture(kind) {
@@ -180,7 +180,9 @@ const KERB_PAD = 0.05; // m: kerbs start a little before a bend and run on a lit
 // ------------------------------------------------------------------ circuits
 // Index 0 is the built-in figure-8. The rest come from circuit-data.js (40 real layouts).
 export const CIRCUITS = [
-  { key: 'figure8', label: 'FIG-8', name: 'Classic Figure-8', id: null },
+  // Classic Figure-8 is off the rail for now. It stays in CIRCUIT_KEYS (shared/game.ts) so existing records, the
+  // server's circuit validation and the tests all still accept it — it just cannot be chosen any more.
+  // { key: 'figure8', label: 'FIG-8', name: 'Classic Figure-8', id: null },
   ...CIRCUIT_LIST.map((c) => ({ key: c.id, label: c.label, name: c.name, id: c.id })),
 ];
 
@@ -351,10 +353,16 @@ export function circuitPoints(coords, tableY, scale = 1) {
  * network fetch: every player builds exactly the same track (the leaderboard compares them), and offline play works.
  * @returns {Promise<{ points: THREE.Vector3[], source: 'builtin' | 'embedded' }>}
  */
+/** Centre-line points of circuit `key`, built at once from the embedded data (no network). */
+export function circuitPointsFor(key, tableY, scale = 1, quality = 'medium') {
+  const def = CIRCUITS.find((c) => c.key === key) || CIRCUITS[0];
+  if (!def.id) return figure8Points(tableY, scale);
+  return circuitPoints(smoothForQuality(FALLBACK[def.id], quality), tableY, scale);
+}
+
 export async function loadCircuit(key, tableY, scale = 1, quality = 'medium') {
   const def = CIRCUITS.find((c) => c.key === key) || CIRCUITS[0];
-  if (!def.id) return { points: figure8Points(tableY, scale), source: 'builtin' };
-  return { points: circuitPoints(smoothForQuality(FALLBACK[def.id], quality), tableY, scale), source: 'embedded' };
+  return { points: circuitPointsFor(key, tableY, scale, quality), source: def.id ? 'embedded' : 'builtin' };
 }
 
 /**
@@ -575,6 +583,7 @@ export function createTrack({ tableY, vmax, points, quality = 'medium' }) {
       board.lookAt(px - sx * side, by, pz - sz * side);
       board.castShadow = true;
       board.name = 'sponsor';
+      board.userData.billboard = true; // hidden by setBillboardsVisible
       group.add(board);
       boards++;
       last = i;
@@ -623,6 +632,7 @@ export function createTrack({ tableY, vmax, points, quality = 'medium' }) {
         if (!clear) continue;
         const bb = new THREE.Group();
         bb.name = 'billboard';
+        bb.userData.billboard = true; // hidden by setBillboardsVisible
         const y0 = lutPos[k + 1];
         bb.position.set(px, y0, pz);
         bb.lookAt(px - sx * side, y0, pz - sz * side); // face the track
@@ -707,6 +717,7 @@ export function createTrack({ tableY, vmax, points, quality = 'medium' }) {
       const y0 = lutPos[k + 1];
       const g = new THREE.Group();
       g.name = 'banner';
+      g.userData.billboard = true; // arch and cloth; hidden by setBillboardsVisible
       g.position.set(lutPos[k], y0, lutPos[k + 2]);
       // Local x across the track, the banner faces along it (towards the oncoming cars).
       g.lookAt(lutPos[k] + Math.cos(heading[i]), y0, lutPos[k + 2] + Math.sin(heading[i]));
@@ -846,4 +857,14 @@ export function createTrack({ tableY, vmax, points, quality = 'medium' }) {
     curvatureAt: (u) => lerpLut(kappa, u),
     safeSpeedAt: (u) => lerpLut(safe, u),
   };
+}
+
+/**
+ * Show or hide every sign of a track: sponsor boards, square billboards and banner arches. They are the objects tagged
+ * userData.billboard in createTrack. Only `visible` changes; geometry, materials and positions stay as built.
+ */
+export function setBillboardsVisible(track, on) {
+  track.group.traverse((o) => {
+    if (o.userData.billboard) o.visible = !!on;
+  });
 }

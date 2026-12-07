@@ -1,7 +1,7 @@
 import { AiDriver, AI_PROFILES } from './ai.js';
 
 export const MODE = { TT: 'TT', VS: 'VS' };
-export const LAP_OPTIONS = [3, 5];
+export const LAP_OPTIONS = [3, 5, 10];
 
 const fresh = () => ({ count: 0, lapStart: 0, best: null, valid: true, anyBest: null });
 
@@ -33,17 +33,23 @@ export class RaceController {
     this.state = 'READY';
     this.countdown = 0;
     this.shown = 0; // last countdown digit announced
+    this.held = false; // QUALI: the run is paused after the menu lap; the player gets no throttle
     this.elapsed = 0; // race time since GO
     this.result = null;
     this.lap = { player: fresh(), rival: fresh() };
     this.personalBest = null; // best valid player lap this session
+    this.sessionBest = null; // best player lap this session, any lap (derailed laps count too, as on the leaderboard)
     this.ghostBest = null; // samples [{t, u}] of the fastest valid player lap
+    this.recordGhost = null; // CHALLENGE: samples [{t, u}] of the circuit's record lap; it replaces ghostBest in time trial
     this.ghostTime = Infinity;
     this.ghostBuf = [];
 
     o.player.onLap = () => this._lapDone('player');
     o.rival.onLap = () => this._lapDone('rival');
-    o.player.onDerail = () => this._derailed('player');
+    o.player.onDerail = () => {
+      if (navigator.vibrate) navigator.vibrate(600);
+      this._derailed('player');
+    };
     o.rival.onDerail = () => this._derailed('rival');
     this._applyMode();
   }
@@ -117,6 +123,7 @@ export class RaceController {
   reset() {
     this.o.hazards?.reset();
     this.o.ghost.mesh.visible = false;
+    this.held = false;
     this.state = 'READY';
     this.result = null;
     this.countdown = 0;
@@ -125,6 +132,11 @@ export class RaceController {
     this.ghostBuf = [];
     this.driver.reset();
     this.o.onChange();
+  }
+
+  /** QUALI: freezes the run after a lap (the player gets no throttle) until reset or start. */
+  hold() {
+    if (this.state === 'RACING') this.held = true;
   }
 
   /** Put both cars on the grid and start the 3-2-1 countdown. */
@@ -137,6 +149,7 @@ export class RaceController {
     this.o.rival.placeOnTrack(0);
     this.driver.reset();
     this.o.ghost.mesh.visible = false;
+    this.held = false;
     this.state = 'COUNTDOWN';
     this.countdown = 3;
     this.shown = 3;
@@ -170,10 +183,12 @@ export class RaceController {
         this.shown = digit;
         this.o.onBeep(digit);
       }
+      this._updateGhost();
       if (this.countdown <= 0) this._go();
       return { player: 0, rival: 0 };
     }
     if (this.state === 'RACING') {
+      if (this.held) return { player: 0, rival: 0 };
       this.elapsed += dt;
       if (this.mode === MODE.TT && this.o.player.state === 'running') {
         this.ghostBuf.push({ t: this.clock - this.lap.player.lapStart, u: this.o.player.u });
@@ -191,6 +206,7 @@ export class RaceController {
     const t = this.clock - L.lapStart;
     // Any finished lap counts for the leaderboard, even with a derail. The clean best is kept for the results card.
     if (this.state === 'RACING' && t > 1) L.anyBest = L.anyBest === null ? t : Math.min(L.anyBest, t);
+    if (this.state === 'RACING' && who === 'player' && t > 1 && (this.sessionBest === null || t < this.sessionBest)) this.sessionBest = t;
     if (this.state === 'RACING') {
       if (who === 'player' && L.valid && t > 1) {
         L.best = L.best === null ? t : Math.min(L.best, t);
@@ -258,14 +274,18 @@ export class RaceController {
     return this.state === 'RACING' ? this.clock - this.lap.player.lapStart : null;
   }
 
-  /** Time-trial ghost: replays the fastest saved lap from the start line. */
+  /** CHALLENGE: the circuit's record lap as ghost samples (null to show only your own best lap). */
+  setRecordGhost(samples) {
+    this.recordGhost = samples;
+  }
+
+  /** Time-trial ghost: the record lap in CHALLENGE, else the fastest saved lap from the start line. */
   _updateGhost() {
     const g = this.o.ghost;
-    const show = this.mode === MODE.TT && this.ghostBest !== null;
-    g.mesh.visible = show;
-    if (!show) return;
-    const tl = this.clock - this.lap.player.lapStart;
-    const s = this.ghostBest;
+    const s = this.mode === MODE.TT ? this.recordGhost ?? this.ghostBest : null;
+    g.mesh.visible = s !== null;
+    if (s === null) return;
+    const tl = this.state === 'RACING' ? this.clock - this.lap.player.lapStart : 0;
     let lo = 0;
     let hi = s.length - 1;
     if (tl >= s[hi].t) {

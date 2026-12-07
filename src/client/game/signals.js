@@ -35,9 +35,10 @@ const STYLE = `
 `;
 
 const GO_HOLD = 0.9; // s the green lights stay on after GO
+const AMBER_BLINK = 0.25; // s half-period of the amber go-fast blink after GO (2 Hz)
 const FLAG_HOLD = 3.2; // s the flag stays up at the finish
 
-export function mountSignals() {
+export function mountSignals(opts = {}) {
   if (!document.getElementById('signals-style')) {
     const st = document.createElement('style');
     st.id = 'signals-style';
@@ -55,17 +56,25 @@ export function mountSignals() {
   const word = root.querySelector('.word');
   let prevState = null;
   let goT = 0;
+  let amberT = 0; // s accumulated into the amber blink
   let flagT = 0;
-  let lit = -1;
+  let lampKey = '';
 
-  const setLamps = (n, green) => {
-    const key = green ? 99 : n;
-    if (key === lit) return;
-    lit = key;
+  /**
+   * Push one lamp state to the pod and the 3D gantry. `mode` is 'off' | 'red' | 'green' | 'amber', `n` is how many red
+   * lamps are lit, and `lit` is the blink phase. The pod itself only ever shows red and green: it is gone by the time
+   * the gantry starts blinking amber.
+   */
+  const setLamps = (mode, n, lit) => {
+    const key = `${mode}:${n}:${lit ? 1 : 0}`;
+    if (key === lampKey) return;
+    lampKey = key;
     lamps.forEach((l, i) => {
-      l.classList.toggle('green', green);
-      l.classList.toggle('red', !green && i < n);
+      l.classList.toggle('green', mode === 'green');
+      l.classList.toggle('red', mode === 'red' && i < n);
     });
+    // The start gantry's bulbs follow the same state, so the arch and this pod always show the same lights.
+    opts.onLamps?.(mode, n, lit);
   };
 
   return {
@@ -80,27 +89,43 @@ export function mountSignals() {
      * @param {number} countdown seconds left in the countdown
      * @param {() => string} resultText the line under the flag, read once when the race finishes
      * @param {() => boolean} won whether the winner is this player
+     * @param {boolean} [hideStartLights] hide the on-screen pod (the chase camera already frames the gantry's own lamps)
      */
-    update(dt, state, countdown, resultText, won) {
+    update(dt, state, countdown, resultText, won, hideStartLights = false) {
       if (state === 'COUNTDOWN') {
         // 3 s countdown, a beep at 3, 2 and 1: one more red light at each beep.
         pod.style.display = 'flex';
         pod.style.opacity = '1';
-        setLamps(Math.min(3, Math.max(1, 4 - Math.ceil(countdown))), false);
+        setLamps('red', Math.min(3, Math.max(1, 4 - Math.ceil(countdown))), true);
         goT = 0;
+        amberT = 0;
       } else if (state === 'RACING' && (prevState === 'COUNTDOWN' || goT > 0)) {
-        if (prevState === 'COUNTDOWN') goT = GO_HOLD + 0.5; // GO: all green, then fade out
+        if (prevState === 'COUNTDOWN') {
+          goT = GO_HOLD + 0.5; // GO: all green, then fade out
+          amberT = 0;
+        }
         goT -= dt;
-        setLamps(3, true);
+        setLamps('green', 3, true);
         pod.style.display = 'flex';
         pod.style.opacity = goT > 0.5 ? '1' : '0';
         if (goT <= 0) {
           pod.style.display = 'none';
           goT = 0;
         }
+      } else if (state === 'RACING' || state === 'FINISHED') {
+        // Past GO — and through the results — the gantry blinks amber as the go-fast signal for cars crossing the
+        // line. It keeps going until the next start, which returns it to red.
+        pod.style.display = 'none';
+        amberT += dt;
+        setLamps('amber', 3, Math.floor(amberT / AMBER_BLINK) % 2 === 0);
       } else {
         pod.style.display = 'none';
+        amberT = 0;
+        setLamps('off', 0, false);
       }
+      // The chase camera sits right behind the car and already frames the gantry's own lamps, so the on-screen pod is
+      // redundant there. Only the pod is hidden: `setLamps` has already run, so the 3D gantry still lights up.
+      if (hideStartLights) pod.style.display = 'none';
       if (state === 'FINISHED' && prevState === 'RACING') {
         flagT = FLAG_HOLD;
         word.textContent = resultText();

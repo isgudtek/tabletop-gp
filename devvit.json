@@ -27,15 +27,8 @@
         "endpoint": "/internal/menu/post-create"
       },
       {
-        "label": "Example form",
-        "description": "Show a simple form",
-        "location": "subreddit",
-        "forUserType": "moderator",
-        "endpoint": "/internal/menu/example-form"
-      },
-      {
-        "label": "Post circuit of the day",
-        "description": "tabletop-gp",
+        "label": "Post Daily Circuit Now",
+        "description": "Posts today's circuit immediately, even when automatic daily notifications are off",
         "location": "subreddit",
         "forUserType": "moderator",
         "endpoint": "/internal/menu/circuit-today"
@@ -53,11 +46,73 @@
         "location": "subreddit",
         "forUserType": "moderator",
         "endpoint": "/internal/menu/wipe-records"
+      },
+      {
+        "label": "Post Track of the Day",
+        "description": "Posts today's circuit to the subreddit feed, with an optional pin",
+        "location": "post",
+        "forUserType": "moderator",
+        "postFilter": "currentApp",
+        "endpoint": "/internal/menu/track-today"
+      },
+      {
+        "label": "Reset Track Record (This Post)",
+        "description": "Clears the recorded best lap, board and ghost for this post's circuit",
+        "location": "post",
+        "forUserType": "moderator",
+        "postFilter": "currentApp",
+        "endpoint": "/internal/menu/reset-post-record"
       }
     ]
   },
+  "settings": {
+    "subreddit": {
+      "dailyTrackNotifications": {
+        "type": "boolean",
+        "label": "Daily Track Notifications",
+        "helpText": "Automatically post the daily circuit to the subreddit feed.",
+        "defaultValue": true
+      },
+      "trackRecordPosts": {
+        "type": "boolean",
+        "label": "Track Record Posts",
+        "helpText": "Create a feed post when a player sets a new track record.",
+        "defaultValue": true
+      },
+      "userChallengePosts": {
+        "type": "boolean",
+        "label": "User Challenge Posts",
+        "helpText": "Allow players to publish challenge and challenge-won posts to the feed.",
+        "defaultValue": true
+      },
+      "autoPinDailyCircuit": {
+        "type": "boolean",
+        "label": "Auto-Pin Daily Circuit",
+        "helpText": "Pin the newly created daily circuit post and unpin the previous one.",
+        "defaultValue": false
+      },
+      "enableFlairs": {
+        "type": "boolean",
+        "label": "Enable Flairs",
+        "helpText": "Add a coloured flair to the posts this app creates, and a flair to players who set a new track record.",
+        "defaultValue": true
+      },
+      "postFlairTemplateId": {
+        "type": "string",
+        "label": "Post Flair Template ID",
+        "helpText": "Optional flair template ID applied to every post this app creates instead of the automatic flairs.",
+        "defaultValue": ""
+      },
+      "overwriteUserFlair": {
+        "type": "boolean",
+        "label": "Overwrite User Flair",
+        "helpText": "By default a player who already has a user flair keeps it. Turn on to replace it with the record holder flair.",
+        "defaultValue": false
+      }
+    }
+  },
   "forms": {
-    "exampleForm": "/internal/form/example-submit"
+    "trackTodayForm": "/internal/form/track-today-submit"
   },
   "triggers": {
     "onAppInstall": "/internal/triggers/on-app-install"

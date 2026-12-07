@@ -1,6 +1,6 @@
 /**
- * Fully procedural audio (no assets): motor whine, rail hiss, track-joint clatter
- * and impact thuds. All pitch/level modulation is driven by car speed.
+ * Procedural race effects (motor whine, rail hiss, track-joint clatter, impact thuds)
+ * plus the title and race soundtrack assets. Pitch/level modulation is driven by car speed.
  */
 
 const JOINT_SPACING = 0.18; // metres between plastic track joints
@@ -55,8 +55,19 @@ export class SlotAudio {
       a.volume = 0.45;
       a.preload = 'auto';
     }
+    this.raceTrack = new Audio(`${import.meta.env.BASE_URL}audio/race.mp3`);
+    this.raceTrack.loop = true;
+    this.raceTrack.volume = 0.4;
+    this.raceTrack.preload = 'auto';
+    // CC0 "Orchestral Sting" (casper.tw/sound-effects) played when a record falls: a real sample, not synthesized.
+    this.recordHornSfx = new Audio(`${import.meta.env.BASE_URL}audio/record-sting.mp3`);
+    this.recordHornSfx.preload = 'auto';
+    this.recordHornSfx.volume = 0.85;
+    this.clips = new Map(); // one-shot samples by file name, pooled so repeats can overlap
     this.music = this.tracks.normal;
     this.musicOn = false;
+    this.raceMusicOn = false;
+    this.raceMusicMuted = false;
   }
 
   /** Pick the soundtrack: the spooky theme when haunted mode is selected. Switching starts the new one from the top. */
@@ -75,10 +86,57 @@ export class SlotAudio {
     this._syncMusic();
   }
 
+  /**
+   * play() rejects when a competing pause() interrupts it (AbortError), and a single rejection used to leave the
+   * soundtrack silent for ever because the catch was swallowed. Retry a few times while it is still wanted.
+   */
+  _play(el, active, what, tries = 0) {
+    const p = el.play();
+    if (!p || typeof p.catch !== 'function') return;
+    p.catch((err) => {
+      if (!err || err.name !== 'AbortError') {
+        // NotAllowedError is expected when a gesture that arrived during loading is replayed outside a user
+        // activation; the next click runs `_syncMusic` again and the soundtrack starts then.
+        if (err && err.name !== 'NotAllowedError') console.warn(`${what} did not start:`, err);
+        return;
+      }
+      if (tries < 3 && active()) setTimeout(() => this._play(el, active, what, tries + 1), 300);
+    });
+  }
+
   _syncMusic() {
     for (const a of Object.values(this.tracks)) if (a !== this.music) a.pause();
-    if (this.musicOn && !this.muted) this.music.play().catch(() => {}); // blocked until the first gesture
+    const on = () => this.musicOn && !this.muted;
+    if (on()) this._play(this.music, on, 'title soundtrack');
     else this.music.pause();
+  }
+
+  /** Race/quali soundtrack: each new run starts from the top (or an offset into the countdown intro). */
+  startRaceMusic(offset = 0) {
+    this.raceMusicOn = true;
+    this.raceTrack.currentTime = offset;
+    this._syncRaceMusic();
+  }
+
+  /** Leaving the race screen stops it; the quali overlay, replay and results keep it playing. */
+  stopRaceMusic() {
+    this.raceMusicOn = false;
+    this.raceTrack.pause();
+  }
+
+  setRaceMusicMuted(on) {
+    this.raceMusicMuted = on;
+    this._syncRaceMusic();
+  }
+
+  toggleRaceMusic() {
+    this.setRaceMusicMuted(!this.raceMusicMuted);
+  }
+
+  _syncRaceMusic() {
+    const on = () => this.raceMusicOn && !this.raceMusicMuted && !this.muted;
+    if (on()) this._play(this.raceTrack, on, 'race soundtrack');
+    else this.raceTrack.pause();
   }
 
   /** Must be called from a user gesture (key, click, XR session start). */
@@ -175,6 +233,48 @@ export class SlotAudio {
     setTimeout(() => this.beep(1320, 0.22, 0.25), 90);
   }
 
+  /** Orchestral sting when a record falls: a real CC0 sample rather than a synthesized blast. */
+  recordHorn() {
+    if (this.muted) return;
+    const el = this.recordHornSfx;
+    if (!el) return;
+    try {
+      el.currentTime = 0;
+      const p = el.play();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    } catch {
+      // no audio available: the record still flashes, it is just silent
+    }
+  }
+
+  /**
+   * Play a bundled one-shot from public/audio (the car horn honk, for example). Elements are pooled per file so two
+   * honks 300 ms apart can overlap instead of cutting each other off.
+   */
+  playClip(name, vol = 0.6) {
+    if (this.muted) return;
+    let pool = this.clips.get(name);
+    if (!pool) {
+      pool = [];
+      this.clips.set(name, pool);
+    }
+    let el = pool.find((a) => a.paused || a.ended);
+    if (!el) {
+      if (pool.length >= 4) return; // never let a pool grow without bound
+      el = new Audio(`${import.meta.env.BASE_URL}audio/${name}`);
+      el.preload = 'auto';
+      pool.push(el);
+    }
+    try {
+      el.volume = vol;
+      el.currentTime = 0;
+      const p = el.play();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    } catch {
+      // missing or blocked: stay silent rather than throw inside the frame loop
+    }
+  }
+
   /** Tire squeal level 0..1, applied continuously. */
   setSqueal(level) {
     if (!this.ctx) return;
@@ -189,6 +289,7 @@ export class SlotAudio {
   setMuted(on) {
     this.muted = on;
     this._syncMusic();
+    this._syncRaceMusic();
     if (!this.ctx) return;
     this.master.gain.setTargetAtTime(on ? 0 : 0.7, this.ctx.currentTime, 0.03);
   }

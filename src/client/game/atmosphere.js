@@ -6,9 +6,12 @@ import * as THREE from 'three';
  * Everything is built from code. There are no external textures or models.
  */
 
-const UP = new THREE.Vector3(0, 1, 0);
 const HX = 1.35; // play-area half extents, matching main.js
 const HZ = 0.825;
+// Where the room centre sits, in metres, from the circuit centre. The table then stands in one corner of the room.
+const ROOM_TABLE_SHIFT = { x: 0.9, z: -0.9 };
+// Height of the grass square above the room floor (m). It lies flat on the floor, 1 mm up so it does not z-fight.
+const GRASS_Y = 0.001;
 // Night and day palettes: sky/background, fog, moon, ambient, floor tint.
 const PALETTE = {
   night: { bg: 0x243047, fog: 0.05, moon: 0xbcc8ff, moonI: 2.6, hemiSky: 0x7f93bf, hemiGround: 0x22202a, hemiI: 1.9, floor: 0xffffff, rim: 1 },
@@ -114,6 +117,35 @@ floorTex.wrapS = floorTex.wrapT = THREE.RepeatWrapping;
 floorTex.repeat.set(3, 3);
 
 // Shared geometry and materials for props (built once).
+const ARCH_R = 0.11; // m: arch radius, from the arch's centre (on the ground) to the centre of its tube
+const ARCH_TUBE = 0.0036; // m: radius of the arch's tube
+const ARCH_CROWN = ARCH_R + ARCH_TUBE; // m above the ground: the top of the arch, where the traffic light sits
+const TL_W = 0.05; // m: traffic-light housing width (across the track)
+const TL_H = 0.02; // m: traffic-light housing height
+const TL_D = 0.015; // m: traffic-light housing depth
+const TL_LAMP_R = 0.0055; // m: radius of each round lamp
+const TL_LAMP_STEP = 0.014; // m: horizontal distance between the lamp centres
+// Start light colours, the same as the lamps on screen (signals.js): red while counting down, green at GO, and amber
+// blinking afterwards as the go-fast signal for cars crossing the line.
+const START_RED = 0xff2a2a;
+const START_GREEN = 0x35ff6a;
+const START_AMBER = 0xffb300;
+/** A rounded rectangle in the XY plane, centred on the origin, extruded 'depth' along Z (centred on Z). */
+function roundedBoxGeometry(w, h, r, depth) {
+  const x = -w / 2;
+  const y = -h / 2;
+  const s = new THREE.Shape();
+  s.moveTo(x + r, y);
+  s.lineTo(x + w - r, y);
+  s.quadraticCurveTo(x + w, y, x + w, y + r);
+  s.lineTo(x + w, y + h - r);
+  s.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  s.lineTo(x + r, y + h);
+  s.quadraticCurveTo(x, y + h, x, y + h - r);
+  s.lineTo(x, y + r);
+  s.quadraticCurveTo(x, y, x + r, y);
+  return new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false, curveSegments: 4 }).translate(0, 0, -depth / 2);
+}
 const G = {
   pumpkin: new THREE.SphereGeometry(0.014, 14, 10),
   stem: new THREE.CylinderGeometry(0.002, 0.0025, 0.007, 6),
@@ -121,9 +153,10 @@ const G = {
   branch: new THREE.CylinderGeometry(0.0015, 0.0035, 0.06, 5),
   stone: new THREE.BoxGeometry(0.026, 0.04, 0.008),
   stoneTop: new THREE.CylinderGeometry(0.013, 0.013, 0.008, 12, 1, false, 0, Math.PI).rotateX(Math.PI / 2).rotateZ(Math.PI / 2),
-  post: new THREE.BoxGeometry(0.006, 0.26, 0.006),
-  beam: new THREE.BoxGeometry(0.24, 0.006, 0.008),
-  lantern: new THREE.SphereGeometry(0.006, 10, 8),
+  // Start arch: the upper half of a ring, radius ARCH_R, centred on the ground. Its ends are at ground level, so it reads as a tunnel arch.
+  arch: new THREE.TorusGeometry(ARCH_R, ARCH_TUBE, 8, 64, Math.PI),
+  housing: roundedBoxGeometry(TL_W, TL_H, 0.007, TL_D),
+  lamp: new THREE.SphereGeometry(TL_LAMP_R, 12, 8),
   beamCone: new THREE.ConeGeometry(0.011, 0.07, 14, 1, true).rotateX(Math.PI / 2),
 };
 const M = {
@@ -132,7 +165,11 @@ const M = {
   wood: new THREE.MeshStandardMaterial({ color: 0x1b1714, roughness: 1 }),
   stone: new THREE.MeshStandardMaterial({ color: 0x3b3f4a, roughness: 0.95 }),
   iron: new THREE.MeshStandardMaterial({ color: 0x14161c, roughness: 0.6, metalness: 0.6 }),
-  lantern: new THREE.MeshBasicMaterial({ color: 0xffb35c }),
+  housing: new THREE.MeshStandardMaterial({ color: 0x1a1b1f, roughness: 0.6, metalness: 0.2 }),
+  lampRed: new THREE.MeshBasicMaterial({ color: START_RED }),
+  lampGreen: new THREE.MeshBasicMaterial({ color: START_GREEN }),
+  lampAmber: new THREE.MeshBasicMaterial({ color: START_AMBER }),
+  lampOff: new THREE.MeshBasicMaterial({ color: 0x1e1012 }),
 };
 
 function sprite(tex, color, scale, opacity) {
@@ -189,58 +226,59 @@ function stone() {
   return g;
 }
 
-/** A gothic gate across the track at the start line, with two lanterns. */
-// The start/finish gantry: violet, sponsored by the square Reddit artwork.
+/** A gothic gate across the track at the start line, with a traffic light on its arch. */
+// The start/finish gantry: a violet tunnel arch that meets the ground, with a traffic light at the crown.
 const gantryMat = new THREE.MeshStandardMaterial({ color: 0xb46bff, emissive: 0xb46bff, emissiveIntensity: 1.1, roughness: 0.35 });
-let gantryFace = null;
-function gantrySponsor() {
-  if (!gantryFace) {
-    const t = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}sponsors/reddit-square.png`);
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 4;
-    gantryFace = new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: 0.45, roughness: 0.55 });
-  }
-  return gantryFace;
-}
-const GANTRY_PANEL = 0.13; // m: the square sponsor panel under the beam
 
 function gantry(track, tableY) {
   const g = new THREE.Group();
   const p = track.curve.getPointAt(0);
   const t = track.tangentAt(0, new THREE.Vector3());
-  const s = new THREE.Vector3().crossVectors(t, UP).normalize();
   const yaw = Math.atan2(-t.x, -t.z);
   g.position.set(p.x, tableY, p.z);
   g.rotation.y = yaw;
-  for (const side of [-1, 1]) {
-    const post = new THREE.Mesh(G.post, gantryMat);
-    post.position.set(side * 0.11, 0.13, 0);
-    g.add(post);
+  // The arch crosses the track (along local X after the yaw). The group sits on the table top, so the arch's centre is on the
+  // ground. The torus is only the upper half, and its cut ends lie exactly at the centre's height, so both feet rest on the ground.
+  const arch = new THREE.Mesh(G.arch, gantryMat);
+  g.add(arch);
+  // The traffic light: one dark housing on the top of the arch, centred on x = 0, resting on the tube's crown.
+  const housing = new THREE.Mesh(G.housing, M.housing);
+  housing.position.set(0, ARCH_CROWN + TL_H / 2, 0);
+  g.add(housing);
+  // Three round lamps side by side in the housing: red on the left, amber in the middle, green on the right. Each sits half out of both faces.
+  // They start dark; setGateLights lights them with the start signals.
+  const bulbs = [];
+  const y = housing.position.y;
+  for (let i = 0; i < 3; i++) {
+    const x = (i - 1) * TL_LAMP_STEP;
+    const meshes = [-1, 1].map((face) => {
+      const lamp = new THREE.Mesh(G.lamp, M.lampOff);
+      lamp.position.set(x, y, face * (TL_D / 2));
+      g.add(lamp);
+      return lamp;
+    });
+    const glow = sprite(glowTex, START_RED, 0.05, 0.7);
+    glow.position.set(x, y, TL_D / 2 + TL_LAMP_R);
+    glow.visible = false;
+    g.add(glow);
+    bulbs.push({ index: i, meshes, glow });
   }
-  // Beam runs across the track (along local X after the yaw). Posts stand outside the deck.
-  const beam = new THREE.Mesh(G.beam, gantryMat);
-  beam.position.set(0, 0.26, 0);
-  g.add(beam);
-  // The square Reddit panel hangs from the beam over the line, readable from both directions.
-  const frame = new THREE.Mesh(new THREE.BoxGeometry(GANTRY_PANEL + 0.008, GANTRY_PANEL + 0.008, 0.004), gantryMat);
-  frame.position.set(0, 0.26 - 0.006 - GANTRY_PANEL / 2, 0);
-  g.add(frame);
-  for (const back of [0, Math.PI]) {
-    const face = new THREE.Mesh(new THREE.PlaneGeometry(GANTRY_PANEL, GANTRY_PANEL), gantrySponsor());
-    face.position.set(0, frame.position.y, back ? -0.0021 : 0.0021);
-    face.rotation.y = back;
-    g.add(face);
+  return { group: g, bulbs, at: new THREE.Vector3(p.x, tableY + ARCH_CROWN, p.z) };
+}
+
+/**
+ * Lights the gantry bulbs like the start signals: `red` lights the first `n` lamps through the countdown, `green` every
+ * lamp at GO, `amber` every lamp while the go-fast blink is on, and `off` leaves them dark. `lit` is the blink phase.
+ */
+function setGateLights(gate, mode, n, lit) {
+  for (const { index, meshes, glow } of gate.bulbs) {
+    const on = mode === 'green' || (mode === 'red' && index < n) || (mode === 'amber' && lit);
+    const colour = mode === 'green' ? START_GREEN : mode === 'amber' ? START_AMBER : START_RED;
+    const mat = mode === 'green' ? M.lampGreen : mode === 'amber' ? M.lampAmber : M.lampRed;
+    for (const m of meshes) m.material = on ? mat : M.lampOff;
+    glow.visible = on;
+    glow.material.color.setHex(colour);
   }
-  const lights = [];
-  for (const side of [-1, 1]) {
-    const lantern = new THREE.Mesh(G.lantern, M.lantern);
-    lantern.position.set(side * 0.1, 0.22, 0);
-    const halo = sprite(glowTex, 0xffb35c, 0.07, 0.7);
-    halo.position.copy(lantern.position);
-    g.add(lantern, halo);
-    lights.push(halo.position.clone());
-  }
-  return { group: g, lanterns: lights, at: new THREE.Vector3(p.x, tableY + 0.26, p.z), s };
 }
 
 /** Car underglow and headlight beams, built from code. */
@@ -347,6 +385,20 @@ export class Atmosphere {
       w.receiveShadow = true;
       this.room.add(w);
     }
+    // Skirting boards: a dark strip along the foot of each wall, on the floor, on the inside face.
+    const SKIRT_H = 0.12; // m, height of the board
+    const SKIRT_T = 0.02; // m, thickness of the board
+    const SKIRT_GAP = 0.001; // m, gap between the board and the wall so they do not z-fight
+    const skirtMat = new THREE.MeshStandardMaterial({ color: 0x2a2622, roughness: 0.8 });
+    const skirtGeo = new THREE.BoxGeometry(ROOM_HALF * 2, SKIRT_H, SKIRT_T); // full wall length, so the corners close
+    const skirtK = (ROOM_HALF - SKIRT_GAP - SKIRT_T / 2) / ROOM_HALF; // moves each board centre in from its wall
+    for (const [x, , z, ry] of walls) {
+      const s = new THREE.Mesh(skirtGeo, skirtMat);
+      s.position.set(x * skirtK, SKIRT_H / 2, z * skirtK); // bottom sits on the floor (y = 0)
+      s.rotation.y = ry;
+      s.receiveShadow = true; // same as the walls; no castShadow
+      this.room.add(s);
+    }
     const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_HALF * 2, ROOM_HALF * 2), ceilMat);
     ceiling.position.set(0, ROOM_H, 0);
     ceiling.rotation.x = Math.PI / 2;
@@ -378,8 +430,8 @@ export class Atmosphere {
       new THREE.MeshStandardMaterial({ map: tileTex, roughness: 0.8, side: THREE.DoubleSide }),
     );
     floor.rotation.x = -Math.PI / 2;
-    floor.position.y = 0.002;
-    floor.receiveShadow = true; // the grass square on the table casts its shadow onto the room floor
+    floor.position.y = 0; // the room floor is the ground the track lies on (the grass sits 1 mm above it)
+    floor.receiveShadow = true; // the grass square casts its shadow onto the room floor
     this.room.add(floor);
 
     // Four small posters with dark frames, two per wall. Drawn in code, so no image files are needed.
@@ -404,7 +456,7 @@ export class Atmosphere {
       g.font = '900 64px Arial, Helvetica, sans-serif';
       g.fillText(title, 256, 300);
       g.font = '700 30px monospace';
-      g.fillText('TABLETOP GP', 256, 380);
+      g.fillText('THUMBTOP GP', 256, 380);
       const t = new THREE.CanvasTexture(c);
       t.colorSpace = THREE.SRGBColorSpace;
       return t;
@@ -453,6 +505,9 @@ export class Atmosphere {
     this.quakeOn = false;
     this.pumpkins = [];
     this.gantryLights = [];
+    this.startLights = { mode: 'off', n: 0, lit: false }; // kept so a rebuilt gantry shows the current signals too
+    this.gate = null;
+    this.billboardsOn = true; // the BILLBOARDS toggle, kept across track rebuilds (see setBillboards)
   }
 
   /** A fresh jagged bolt with a branch, as a flat ribbon somewhere in the sky. */
@@ -504,6 +559,8 @@ export class Atmosphere {
     // Gantry at the start line.
     const gate = gantry(track, tableY);
     this.props.add(gate.group);
+    this.gate = gate;
+    setGateLights(gate, this.startLights.mode, this.startLights.n, this.startLights.lit);
     this.rims[0].position.copy(gate.at).add(new THREE.Vector3(0, 0.05, 0));
     this.rims[1].position.set(box.max.x + 0.05, tableY + 0.1, box.min.z - 0.05);
     // The moon's shadow covers the whole circuit, whatever its size (the 150 % circuits are up to ~5 m across).
@@ -532,8 +589,8 @@ export class Atmosphere {
     // Each side 5% out from the circuit's extent, so the square grows 10% in each direction.
     const sx = (x1 - x0 + 0.2) * 1.1;
     const sz = (z1 - z0 + 0.2) * 1.1;
-    this.grass.position.set((x0 + x1) / 2, tableY - 0.002, (z0 + z1) / 2);
-    this.room.position.set(c.x, 0, c.z); // the room is centred on the circuit
+    this.grass.position.set((x0 + x1) / 2, GRASS_Y, (z0 + z1) / 2);
+    this.room.position.set(c.x + ROOM_TABLE_SHIFT.x, 0, c.z + ROOM_TABLE_SHIFT.z); // room centre offset from the circuit: the table sits in a corner
     // The sun: 30 m away in the direction of the daylight, so it stays put in the sky and the camera sees it when it looks that way.
     const sunDir = new THREE.Vector3(-1.2, 3.2, 1.6).normalize();
     this.sunDisc.position.copy(c).addScaledVector(sunDir, 30);
@@ -541,6 +598,24 @@ export class Atmosphere {
     this.grass.scale.set(sx, sz, 1);
     // Cars that leave the track land on this square (see world in main.js and _fall in car.js).
     if (world) Object.assign(world, { cx: this.grass.position.x, cz: this.grass.position.z, hx: sx / 2, hz: sz / 2 });
+    this.setBillboards(this.billboardsOn); // a new gantry follows the toggle
+  }
+
+  /**
+   * Start lights: mirrors the on-screen start signals on the gantry. `mode` is 'off' | 'red' | 'green' | 'amber',
+   * `n` is how many red bulbs are lit, and `lit` is the blink phase for the amber go-fast signal.
+   */
+  setStartLights(mode, n, lit) {
+    this.startLights = { mode, n, lit };
+    if (this.gate) setGateLights(this.gate, mode, n, lit);
+  }
+
+  /** Show or hide the start gantry's cartel (the sign panel). The arch stays. */
+  setBillboards(on) {
+    this.billboardsOn = on;
+    this.props.traverse((o) => {
+      if (o.userData.billboardPanel) o.visible = on;
+    });
   }
 
   /** Haunted mode on or off: the teal smoky churchyard look, or the normal palette. */

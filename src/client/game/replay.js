@@ -73,6 +73,7 @@ export class ReplayPlayer {
   constructor(camera) {
     this.camera = camera;
     this.active = false;
+    this.tvCam = false; // ride the trackside cameras instead of the winner's cockpit
     this.rec = null;
     this.win = null;
     this.winner = 0;
@@ -80,18 +81,27 @@ export class ReplayPlayer {
     this.saved = null;
   }
 
-  start(rec, winnerIndex) {
+  /**
+   * @param {Recorder} rec
+   * @param {number} winnerIndex whose final lap to replay
+   * @param {boolean} [tvCam] trackside cameras instead of the cockpit (the quali replay uses this so both cars show)
+   */
+  start(rec, winnerIndex, tvCam = false) {
     const w = rec.window(winnerIndex);
     if (!w.ok) return false;
     this.rec = rec;
     this.win = w;
     this.winner = winnerIndex;
     this.t = w.t0;
+    this.tvCam = tvCam;
+    // A loop (the quali replay restarts itself) must not re-save the camera state the replay already replaced.
+    if (!this.active) this.saved = { fov: this.camera.fov, near: this.camera.near };
     this.active = true;
-    this.saved = { fov: this.camera.fov, near: this.camera.near };
-    this.camera.fov = 78;
-    this.camera.near = 0.004;
-    this.camera.updateProjectionMatrix();
+    if (!tvCam) {
+      this.camera.fov = 78;
+      this.camera.near = 0.004;
+      this.camera.updateProjectionMatrix();
+    }
     this.cursor = 0;
     return true;
   }
@@ -132,19 +142,25 @@ export class ReplayPlayer {
       _qa.set(ca.q[0], ca.q[1], ca.q[2], ca.q[3]);
       _qb.set(cb.q[0], cb.q[1], cb.q[2], cb.q[3]);
       car.mesh.quaternion.copy(_qa).slerp(_qb, f);
-      car.mesh.visible = k === this.winner ? false : ca.vis; // onboard view: no hood in the way
+      // Onboard view: no hood in the way. A trackside replay keeps every car on screen instead.
+      car.mesh.visible = this.tvCam ? ca.vis : k === this.winner ? false : ca.vis;
       if (k === this.winner) speed = ca.v + (cb.v - ca.v) * f;
     });
-    // Cockpit camera on the winner: eye in the cabin, looking along the nose.
-    const car = cars[this.winner];
-    car.mesh.updateMatrixWorld(true);
-    rig.position.set(0, 0, 0);
     this.cars = cars;
-    this.camera.position.copy(_eye.set(0, 0.045, -0.01));
-    car.mesh.localToWorld(this.camera.position);
-    _at.set(0, 0.03, -0.5);
-    car.mesh.localToWorld(_at);
-    this.camera.lookAt(_at);
+    if (!this.tvCam) {
+      // Cockpit camera on the winner: eye in the cabin, looking along the nose. The rig must sit at the origin here,
+      // because the camera's local position is written in world space below — but a trackside replay must NOT reset it,
+      // or it would undo the pose tvStep applied and render from the world origin.
+      rig.position.set(0, 0, 0);
+      const car = cars[this.winner];
+      car.mesh.updateMatrixWorld(true);
+      this.camera.position.copy(_eye.set(0, 0.045, -0.01));
+      car.mesh.localToWorld(this.camera.position);
+      _at.set(0, 0.03, -0.5);
+      car.mesh.localToWorld(_at);
+      this.camera.lookAt(_at);
+    }
+    // Otherwise tvStep owns the camera; it locates the car from the mesh this loop just posed.
     return { done: this.t >= this.win.t1, speed };
   }
 }

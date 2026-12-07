@@ -30,20 +30,30 @@
 }
 
 .logo { display: block; width: min(78%, 360px); height: auto; }
-.today { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.today { display: flex; flex-direction: column; align-items: center; gap: 6px; cursor: pointer; }
 .today[hidden] { display: none; }
 .today .kicker { color: #ff6a33; font: 700 11px monospace; letter-spacing: .2em; }
 .record { display: flex; flex-direction: column; align-items: center; gap: 4px; font: 700 14px monospace; color: #ffffff; }
 .record[hidden] { display: none; }
 .record .record-head { color: #ff6a33; letter-spacing: .2em; font-size: 12px; }
 .record #rec-time { font-size: 22px; }
-.today .shape { width: min(300px, 92vw); height: auto; object-fit: contain; border-radius: 0; background: none; }
+.today .shape { width: min(300px, 92vw); height: auto; object-fit: contain; border-radius: 16px; background: rgba(12,14,24,0.6);
+  border: 2px solid #c9d1dc; padding: 5px; box-sizing: content-box; cursor: pointer; }
 .today .circuit-name { color: #ffffff; font: 700 15px monospace; text-align: center; }
 .subtitle {
-  color: #9aa4b2;
+  color: #ffffff;
+  font-weight: 700;
   font-size: 1em;
   text-align: center;
 }
+
+/* Install post only: the featured video above the subtitle. Hidden everywhere else. */
+.welcome { display: flex; justify-content: center; width: 100%; }
+.welcome[hidden] { display: none; }
+.welcome video { width: min(460px, 92vw); height: auto; border-radius: 16px; border: 2px solid #c9d1dc;
+  background: rgba(12,14,24,0.6); display: block; cursor: pointer; }
+/* The video makes the column taller than the default centred splash, so the install post grows instead of clipping. */
+body.welcome { height: auto; min-height: 100vh; padding: 20px 12px; }
 
 .start-button .spin { display: none; width: 14px; height: 14px; margin-left: 8px; border-radius: 50%;
   border: 2px solid rgba(255,255,255,0.4); border-top-color: #fff; animation: start-spin 0.7s linear infinite; vertical-align: middle; }
@@ -61,7 +71,6 @@
   cursor: pointer;
 }
 
-.build { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); font: 10px monospace; letter-spacing: .12em; color: #8f86a8; }
 
 /* Post background: the photo at 50% opacity behind the splash content. */
 .app { isolation: isolate; }

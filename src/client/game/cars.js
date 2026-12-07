@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { CAR_KEYS } from '../../shared/game.ts';
 
 /**
  * Three procedural slot-car models with distinct handling. Each model is built from code: side
@@ -88,7 +89,13 @@ export const CAR_MODELS = {
     stats: { top: 94, accel: 52, grip: 44 },
   },
 };
-export const CAR_KEYS = Object.keys(CAR_MODELS);
+
+// The garage order (and which cars are open) lives in shared/game.ts, the same list the server uses for unlocks.
+// The first three cars are open from the start; each race day opens the next one.
+if (Object.keys(CAR_MODELS).length !== CAR_KEYS.length || Object.keys(CAR_MODELS).some((k, i) => k !== CAR_KEYS[i])) {
+  console.error('CAR_MODELS (cars.js) and CAR_KEYS (shared/game.ts) are out of step: car unlocks will be wrong.');
+}
+export { CAR_KEYS };
 
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -302,6 +309,7 @@ export class GaragePreview {
     this.buf = new Uint8Array(this.W * this.H * 4);
     this.rt = new THREE.WebGLRenderTarget(this.W, this.H);
     this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(0xffffff); // white behind the car: the render clears to opaque white
     this.scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x2a2018, 1.6));
     const key = new THREE.DirectionalLight(0xfff2e0, 2.4);
     key.position.set(0.6, 1, 0.8);
@@ -322,6 +330,7 @@ export class GaragePreview {
     this.spin.clear();
     const { group } = buildCarModel(key);
     group.scale.setScalar(1.6);
+    group.rotation.y = Math.PI * 0.75; // car front (-Z) turned towards the camera at a 3/4 angle
     group.position.y = 0.0;
     this.spin.add(group);
   }

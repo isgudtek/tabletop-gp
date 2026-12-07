@@ -1,16 +1,20 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  CAR_KEYS,
   CIRCUIT_KEYS,
   CYCLE_KEYS,
   LAUNCH_DAY,
   applyPlay,
+  carsOpen,
   checkFinish,
+  checkQualiPost,
   circuitOfDay,
   daysUntilFeatured,
   dayKey,
   earnedToday,
   isBoardScope,
+  isCarKey,
   isUnlocked,
   newProgress,
   openFor,
@@ -132,4 +136,42 @@ void test('a track raced on its day stays playable forever, and only that player
   assert.equal(isUnlocked(raced, day0Track, later), true);
   assert.equal(isUnlocked(newProgress(), day0Track, later), false, 'a player who never raced it does not have it');
   assert.equal(openFor(raced, later).includes('figure8'), true);
+});
+
+void test('carsOpen: three cars from the start, one more for each race day', () => {
+  assert.equal(carsOpen(0).length, 3);
+  assert.equal(carsOpen(1).length, 4);
+  assert.equal(carsOpen(6).length, 9);
+});
+
+void test('carsOpen stops at the whole garage', () => {
+  assert.equal(carsOpen(20).length, 9);
+  assert.equal(carsOpen(20).length, CAR_KEYS.length);
+});
+
+void test('the open cars are always the start of the garage order', () => {
+  for (let days = 0; days <= 20; days++) {
+    const open = carsOpen(days);
+    assert.deepEqual(open, CAR_KEYS.slice(0, open.length), `after ${days} days`);
+  }
+});
+
+void test('isCarKey accepts only garage cars', () => {
+  assert.equal(isCarKey('formula'), true);
+  assert.equal(isCarKey('crypt'), true);
+  assert.equal(isCarKey(undefined), false);
+  assert.equal(isCarKey(3), false);
+});
+
+void test('checkQualiPost accepts a known circuit and a lap inside the bounds', () => {
+  const r = checkQualiPost({ circuit: 'figure8', lapMs: 12345.4 });
+  assert.deepEqual(r, { ok: true, value: { circuit: 'figure8', lapMs: 12345 } });
+});
+
+void test('checkQualiPost refuses an unknown circuit, a lap out of range, and a non-object body', () => {
+  assert.equal(checkQualiPost({ circuit: 'nowhere', lapMs: 12000 }).ok, false);
+  assert.equal(checkQualiPost({ circuit: 'figure8', lapMs: 1999 }).ok, false);
+  assert.equal(checkQualiPost({ circuit: 'figure8', lapMs: 600_001 }).ok, false);
+  assert.equal(checkQualiPost({ circuit: 'figure8', lapMs: '12000' }).ok, false);
+  assert.equal(checkQualiPost(null).ok, false);
 });
