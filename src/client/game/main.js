@@ -846,7 +846,8 @@ const boardPop = document.createElement('div');
 boardPop.id = 'board-pop';
 document.body.appendChild(boardPop);
 boardPop.addEventListener('click', (e) => {
-  if (e.target === boardPop) boardPop.classList.remove('on');
+  if (e.target !== boardPop) return;
+  closePanel();
 });
 
 const board = mountBoard((scope) => {
@@ -889,6 +890,12 @@ const openPanel = (which) => {
   profileOpen.classList.toggle('on', which === 'you');
   boardOpen.classList.toggle('on', which === 'board');
   if (narrow.matches) boardPop.classList.add('on');
+};
+/** Closing the popup also clears the highlight: with nothing on screen, neither tab is selected. */
+const closePanel = () => {
+  boardPop.classList.remove('on');
+  profileOpen.classList.remove('on');
+  boardOpen.classList.remove('on');
 };
 profileOpen.addEventListener('click', () => openPanel('you'));
 boardOpen.addEventListener('click', () => openPanel('board'));

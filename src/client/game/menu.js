@@ -357,9 +357,9 @@ const STYLE = `
 /* Phones: the YOU / BOARD pill takes a little less of the top-right corner. The panel-btns > button rule outranks
    the global #board-open, #profile-open rule above, so these win whatever their order. */
 @media (max-width: 760px) {
-  #panel-btns { width: 176px; }
+  #panel-btns { width: 158px; }
   /* min-height must be repeated: it beats height whatever the specificity, and the phone rule above sets 48px. */
-  #panel-btns > button { height: 42px; min-height: 42px; font-size: 11px; letter-spacing: .06em; }
+  #panel-btns > button { height: 38px; min-height: 38px; font-size: 11px; letter-spacing: .04em; padding: 0 4px; }
 }
   #menu-hide { position: absolute; top: 8px; right: 8px; z-index: 3; font: 700 10px monospace; letter-spacing: .1em; padding: 6px 9px; border-radius: 8px;
     cursor: pointer; background: rgba(20,22,34,0.9); color: #e8e2f5; border: 1px solid rgba(190,140,255,0.45); }
