@@ -354,6 +354,13 @@ const STYLE = `
   #title button[data-act=haunted] { display: none !important; }
 #best-flash { position: fixed; left: 50%; top: 18%; transform: translate(-50%, -50%); z-index: 40; pointer-events: none; display: none; font: 700 22px monospace; color: #ffd400; background: rgba(5,6,10,0.82); padding: 12px 18px; border-radius: 14px; border: 2px solid #ffd400; text-align: center; letter-spacing: .08em; box-shadow: 0 0 24px rgba(255,212,0,0.5); }
 #board-open, #profile-open { width: auto; height: 48px; padding: 0 16px; border-radius: 24px; font: 700 12px monospace; font-size: 12px; letter-spacing: .1em; color: #fff; white-space: nowrap; }
+/* Phones: the YOU / BOARD pill takes a little less of the top-right corner. The panel-btns > button rule outranks
+   the global #board-open, #profile-open rule above, so these win whatever their order. */
+@media (max-width: 760px) {
+  #panel-btns { width: 176px; }
+  /* min-height must be repeated: it beats height whatever the specificity, and the phone rule above sets 48px. */
+  #panel-btns > button { height: 42px; min-height: 42px; font-size: 11px; letter-spacing: .06em; }
+}
   #menu-hide { position: absolute; top: 8px; right: 8px; z-index: 3; font: 700 10px monospace; letter-spacing: .1em; padding: 6px 9px; border-radius: 8px;
     cursor: pointer; background: rgba(20,22,34,0.9); color: #e8e2f5; border: 1px solid rgba(190,140,255,0.45); }
   #gas-pad { position: fixed; width: 84px; height: 84px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.55); background: transparent;

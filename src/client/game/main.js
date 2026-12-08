@@ -881,12 +881,13 @@ function applyPanelSection() {
   profile.el.style.display = you ? 'flex' : 'none';
   const lb = board.el.querySelector('.lb');
   if (lb) lb.style.display = you ? 'none' : '';
-  profileOpen.classList.toggle('on', you);
-  boardOpen.classList.toggle('on', !you);
 }
+/** Selecting a tab highlights it; nothing is highlighted until the player picks one. */
 const openPanel = (which) => {
   panelSection = which;
   applyPanelSection();
+  profileOpen.classList.toggle('on', which === 'you');
+  boardOpen.classList.toggle('on', which === 'board');
   if (narrow.matches) boardPop.classList.add('on');
 };
 profileOpen.addEventListener('click', () => openPanel('you'));
@@ -2627,7 +2628,7 @@ const fpsEl = document.createElement('div');
 fpsEl.id = 'fps-test';
 Object.assign(fpsEl.style, { position: 'fixed', left: '8px', bottom: '2px', zIndex: '20', font: '700 11px monospace', color: '#e8e2f5',
   background: 'rgba(5,6,10,0.6)', padding: '2px 6px', borderRadius: '5px', pointerEvents: 'none' });
-fpsEl.textContent = `${typeof __APP_BUILD__ === 'string' ? __APP_BUILD__ : 'dev'} · -- fps`;
+fpsEl.textContent = CAM_LABEL[camMode] ?? camMode; // the camera name only: no build label, no fps
 document.body.appendChild(fpsEl);
 let fpsFrames = 0;
 let fpsSince = performance.now();
@@ -2641,7 +2642,7 @@ renderer.setAnimationLoop(() => {
   fpsFrames++;
   const nowFps = performance.now();
   if (nowFps - fpsSince >= 500) {
-    fpsEl.textContent = `${typeof __APP_BUILD__ === 'string' ? __APP_BUILD__ : 'dev'} · ${CAM_LABEL[camMode] ?? camMode} · ${Math.round((fpsFrames * 1000) / (nowFps - fpsSince))} fps`;
+    fpsEl.textContent = CAM_LABEL[camMode] ?? camMode; // refreshed only to keep the camera name current
     fpsFrames = 0;
     fpsSince = nowFps;
   }
